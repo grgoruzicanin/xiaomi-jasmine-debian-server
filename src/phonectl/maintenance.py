@@ -3,6 +3,9 @@
 Starts when both volume buttons are held, with `phonectl maintenance`, or by
 itself when the phone has had no network for a while after boot. It adds a way
 in and never stops anything else.
+
+With --close, as phonectl-usb-close.service: ends the USB network as soon as
+nobody is logged in over it. Starting maintenance mode again stops that service.
 """
 import signal
 import subprocess
@@ -14,7 +17,8 @@ from .config import Config
 from .screen import ALERT, wake
 
 ADDRESS = "172.16.42.1"
-FILE = "maintenance.json"
+FILE, CLOSING = "maintenance.json", "usb-closing.json"
+CLOSE = "phonectl-usb-close.service"
 
 
 def log(msg):
@@ -41,6 +45,7 @@ def ensure_ssh():
 
 def main():
     cfg = Config()
+    state.drop(state.RUN, CLOSING)
     r = usbnet("start")
     error = None if r.returncode == 0 else (r.stderr.strip().split("\n")[-1] or "USB network failed")
     ssh_error = ensure_ssh()        # without USB there may still be a network
@@ -60,13 +65,33 @@ def main():
         signal.sigtimedwait({signal.SIGTERM, signal.SIGINT}, limit or 10 ** 8)
     finally:
         state.drop(state.RUN, FILE)
-        if cfg["maintenance.usb_network"] != "always":
-            # a login over the cable would be cut off: wait until it has ended
-            while session_over_usb():
-                time.sleep(10)
-            usbnet("stop")
+        end_usb()
         wake(ALERT)
         log("maintenance mode off")
+    return 0
+
+
+def end_usb():
+    if Config()["maintenance.usb_network"] == "always":
+        return
+    if session_over_usb():          # it would be cut off: another service waits for its end
+        state.put(state.RUN, CLOSING, {"since": time.time()})
+        subprocess.run(["systemctl", "--no-block", "start", CLOSE], check=False)
+    else:
+        usbnet("stop")
+
+
+def close():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))       # maintenance mode again, or a shutdown
+    try:
+        while session_over_usb():
+            time.sleep(5)
+        if Config()["maintenance.usb_network"] != "always":     # may have been changed meanwhile
+            usbnet("stop")
+        log("USB network off")
+    finally:
+        state.drop(state.RUN, CLOSING)
+        wake(ALERT)
     return 0
 
 
@@ -77,4 +102,4 @@ def session_over_usb():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(close() if "--close" in sys.argv else main())

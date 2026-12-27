@@ -44,7 +44,7 @@ sudo phonectl set battery.charge_start=40 battery.charge_stop=60</code></pre>
 <li>Connect the phone to a computer with a USB data cable. The computer gets a new network connection; its own internet access is not changed.</li>
 <li>Log in: <code>ssh admin@172.16.42.1</code></li>
 </ol>
-<p>It ends after an hour, or with both volume buttons again. A session over the cable is not interrupted. To have the USB network always: <code>sudo phonectl set maintenance.usb_network always</code>.</p>
+<p>It ends after an hour, or with both volume buttons again. A login over the cable is not interrupted: the USB network then closes after the logout, and the display says so. To have the USB network always: <code>sudo phonectl set maintenance.usb_network always</code>.</p>
 <p>At the first login SSH shows a fingerprint and asks whether to continue. Compare it with the host key on the display. The <a href="recovery.html#two">rescue system</a> normally uses the same key and also shows it on the display.</p>
 <h2 id="network">Network</h2>
 <p>NetworkManager handles all connections. The order is Ethernet, Wi-Fi, SIM card; if one fails the next one takes over.</p>

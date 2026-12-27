@@ -376,6 +376,14 @@ def test_maintenance_screen(cfg):
     assert "rescue" in maintenance(cfg, usb=None, error="usb-net: no USB device controller", networks=[])
 
 
+def test_usb_network_that_closes_after_logout(cfg):
+    assert "logout" not in text(tui.render(SAMPLE, cfg, 31, 35))
+    lines = tui.render({**SAMPLE, "usb_closing": True}, cfg, 31, 35)
+    out = text(lines)
+    assert "Maintenance off" in out and "Closes after logout" in out and len(lines) == 35
+    assert "logout" not in text(tui.render({**SAMPLE, "usb_closing": True}, cfg, 60))
+
+
 def test_maintenance_never_cuts_what_has_to_be_typed(cfg):
     user = "a-very-long-user-name-of-32-char"
     many = nets(*(f"10.0.0.{i}" for i in range(20)))

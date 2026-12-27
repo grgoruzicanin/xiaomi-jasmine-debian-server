@@ -1,8 +1,8 @@
 [Unit]
 Description=Emergency maintenance mode (USB network)
-After=phonectl-firstboot.service sshd-keygen.service
+After=phonectl-firstboot.service sshd-keygen.service phonectl-usb-close.service
+Conflicts=phonectl-usb-close.service
 
 [Service]
 ExecStart=/usr/bin/python3 -m phonectl.maintenance
-TimeoutStopSec=15min
 KillMode=mixed

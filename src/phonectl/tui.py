@@ -194,6 +194,8 @@ def render(s, cfg, width, height=None):
     foot = hints(cfg, width)
     if s.get("trial"):
         foot.insert(0, pair("New system", ink(f"On trial, slot {(s.get('slot') or '?').upper()}", YELLOW), width))
+    if s.get("usb_closing"):        # maintenance mode has ended, a login over USB has not
+        foot[:0] = [ink("Maintenance off", YELLOW), pair("USB network", ink("Closes after logout", YELLOW), width)]
     room = height - len(foot) - 1 - len(out)
     return frame(out + network_rows(s["networks"], cfg, width, room), foot, width, height)
 

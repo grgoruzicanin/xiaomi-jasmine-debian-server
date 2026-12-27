@@ -150,4 +150,5 @@ def collect(cpu, net):
         "battery": hw.battery(), "temps": hw.temperatures(), "power": power, "cpu": cpu.percent(),
         "load": (hw.read("/proc/loadavg", "0") or "0").split()[0], "memory": memory(), "disk": disk(),
         "drives": external_drives(), "networks": nets, "slot": boot.get("slot"), "trial": boot.get("trial", False),
+        "usb_closing": bool(state.get(state.RUN, "usb-closing.json")),
     }

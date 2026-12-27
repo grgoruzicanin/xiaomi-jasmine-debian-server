@@ -1,0 +1,5 @@
+[Unit]
+Description=End the USB network after the last login over it
+
+[Service]
+ExecStart=/usr/bin/python3 -m phonectl.maintenance --close
