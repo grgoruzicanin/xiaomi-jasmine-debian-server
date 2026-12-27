@@ -234,7 +234,7 @@ def battery_rows(s, cfg, width):
     if ma is not None and mv is not None:
         out.append(pair("Battery flow", ink(f"{ma:+.0f} mA  {ma * mv / 1e6:+.2f} W"), width))
     if b["external"]:
-        kind = f"USB {b['input_type'] or ''}".strip() if b["usb"] else "Wireless"
+        kind = f"USB {b['input_type'] or ''}".strip()
         volts = ink(f"{b['input_mv'] / 1000:.1f} V" if b["input_mv"] else "--")
         out += [pair("Input", f"{ink(kind)}  {volts}", width),
                 pair("Charge limits", ink(f"{cfg['battery.charge_start']}-{cfg['battery.charge_stop']}%"), width)]

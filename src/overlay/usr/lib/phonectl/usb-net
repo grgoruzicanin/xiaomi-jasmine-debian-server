@@ -25,8 +25,8 @@ start() {
 		echo "${serial:-phonectl}" >$G/strings/0x409/serialnumber
 		echo "USB network" >$G/configs/c.1/strings/0x409/configuration
 		# fixed addresses: the computer keeps recognising the same interface
-		echo 02:c0:1d:12:00:01 >$G/functions/ncm.usb0/dev_addr
-		echo 02:c0:1d:12:00:02 >$G/functions/ncm.usb0/host_addr
+		echo 02:c0:1d:a2:00:01 >$G/functions/ncm.usb0/dev_addr
+		echo 02:c0:1d:a2:00:02 >$G/functions/ncm.usb0/host_addr
 		# Windows picks its own NCM driver with this
 		echo 1 >$G/os_desc/use
 		echo 0xcd >$G/os_desc/b_vendor_code
@@ -36,9 +36,8 @@ start() {
 		[ -e $G/os_desc/c.1 ] || ln -s $G/configs/c.1 $G/os_desc/
 		echo "$udc" >$G/UDC || { say "cannot bind to $udc"; return 1; }
 	fi
-	# The port's role normally comes from the battery coprocessor. In the rescue
-	# system that does not run; the controller only looks for a cable when its
-	# role changes.
+	# The port's role normally comes from the Type-C driver. Without it the
+	# controller only looks for a cable when its role changes.
 	if [ ! -e /sys/class/typec/port0 ]; then
 		for r in /sys/class/usb_role/*/role; do
 			[ -w "$r" ] && echo none >"$r" && echo device >"$r"

@@ -3,8 +3,8 @@
 ## Device-specific information (replace for each phone)
 | Property | Value |
 |---|---|
-| Device and model | Xiaomi 12 |
-| Codename | cupid |
+| Device and model | Xiaomi Mi A2 |
+| Codename | jasmine |
 | Bootloader status | Unlocked |
 | Target OS | Latest Ubuntu LTS ARM64 |
 

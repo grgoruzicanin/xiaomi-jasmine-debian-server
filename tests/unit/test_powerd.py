@@ -10,13 +10,15 @@ from phonectl.config import Config
 from phonectl.screen import ALERT, CABLE
 
 
+SETTINGS = {"current_max": 0, "constant_charge_current": 0, "constant_charge_voltage": 0, "charge_behaviour": "auto"}
+
+
 class Tree:
     def __init__(self, root):
         self.root = root
-        self.bat = {"capacity": 60, "status": "Not charging", "current_now": 0, "voltage_now": 3900000, "temp": 300,
-                    "cycle_count": 932, "state_of_health": 62}
-        self.usb = {"online": 1, "voltage_now": 9000000, "usb_type": "C [PD]", "input_current_limit": 0,
-                    "night_charging": 0}
+        self.bat = {"capacity": 60, "status": "Not charging", "current_now": 0, "voltage_now": 3900000, "temp": 300}
+        self.usb = {"online": 1, "voltage_now": 5000000, "current_now": 400000, "usb_type": "Unknown SDP [DCP] CDP",
+                    **SETTINGS}
         self.cpu, self.pmic = 40000, 38000
         self.save()
 
@@ -29,13 +31,13 @@ class Tree:
 
     def save(self):
         for k, v in self.bat.items():
-            self.file("sys/class/power_supply/qcom-battmgr-bat/" + k, v)
+            self.file("sys/class/power_supply/qcom-battery/" + k, v)
         for k, v in self.usb.items():
-            if k not in ("input_current_limit", "night_charging") or not \
-                    (self.root / "sys/class/power_supply/qcom-battmgr-usb" / k).exists():
-                self.file("sys/class/power_supply/qcom-battmgr-usb/" + k, v)
+            if k not in SETTINGS or not \
+                    (self.root / "sys/class/power_supply/pm660-charger" / k).exists():
+                self.file("sys/class/power_supply/pm660-charger/" + k, v)
         for i, (name, t) in enumerate((("cpu0-thermal", self.cpu), ("cpu7-thermal", self.cpu - 3000),
-                                       ("pm8350-thermal", self.pmic), ("gpuss-0", 39000))):
+                                       ("pm660-thermal", self.pmic), ("gpuss-0", 39000))):
             self.file(f"sys/class/thermal/thermal_zone{i}/type", name)
             self.file(f"sys/class/thermal/thermal_zone{i}/temp", t)
         for p, f in (("policy0", "300000 1000000 1800000"), ("policy7", "300000 2000000 3000000")):
@@ -44,11 +46,9 @@ class Tree:
             if not (self.root / f"sys/devices/system/cpu/cpufreq/{p}/scaling_max_freq").exists():
                 self.file(f"sys/devices/system/cpu/cpufreq/{p}/scaling_max_freq", f.split()[-1])
 
-    def limit(self):
-        return int(self.file("sys/class/power_supply/qcom-battmgr-usb/input_current_limit")) // 1000
-
-    def night(self):
-        return int(self.file("sys/class/power_supply/qcom-battmgr-usb/night_charging"))
+    def charger(self, name):
+        v = self.file("sys/class/power_supply/pm660-charger/" + name).strip()
+        return int(v) // 1000 if v.isdigit() else v
 
     def max_freq(self):
         return int(self.file("sys/devices/system/cpu/cpufreq/policy7/scaling_max_freq"))
@@ -85,19 +85,46 @@ def r(phone, tmp_path):
     return Runner(phone, Config(str(tmp_path / "none")))
 
 
-def test_hold_and_firmware_backstop(phone, r):
+def test_hold_and_backstop(phone, r):
     r.run(60)
-    assert r.d.charge.mode == power.HOLD and phone.night() == 1 and not r.reasons
-    phone.bat["current_now"] = -300000      # the battery drains: more input
-    before = phone.limit()
-    r.run(10)
-    assert phone.limit() > before
+    assert r.d.charge.mode == power.HOLD and not r.reasons
+    assert phone.charger("charge_behaviour") == "inhibit-charge" and phone.charger("constant_charge_voltage") == 4150
+
+
+def test_charging(phone, r):
+    phone.bat["capacity"] = 45
+    r.run(5)
+    assert phone.charger("charge_behaviour") == "auto" and phone.charger("constant_charge_current") == 500
 
 
 def test_backstop_is_off_when_charging_beyond_it(phone, r):
     r.d.cfg["battery.charge_stop"] = 90
     r.run(5)
-    assert phone.night() == 0
+    assert phone.charger("constant_charge_voltage") == 4400
+
+
+def test_input_limit_follows_the_port(phone, r):
+    r.run(5)
+    assert phone.charger("current_max") == 1500
+    phone.usb["usb_type"] = "Unknown [SDP] DCP CDP"
+    r.run(10)
+    assert phone.charger("current_max") == 500
+    pd = "sys/class/power_supply/tcpm-source-psy-c440000.spmi:pmic@0:typec@1700/"
+    for k, v in {"online": 1, "current_max": 3000000, "usb_type": "C [PD] PD_PPS"}.items():
+        phone.file(pd + k, v)
+    r.run(10)
+    assert phone.charger("current_max") == 2000 and hw.supply() == ("PD", 3000)     # our own maximum
+    phone.file(pd + "online", 0)
+    r.run(10)
+    assert phone.charger("current_max") == 500
+
+
+def test_settings_are_repeated(phone, r):
+    r.run(10)
+    phone.file("sys/class/power_supply/pm660-charger/charge_behaviour", "auto")     # the charger was reset
+    phone.file("sys/class/power_supply/pm660-charger/current_max", 500000)
+    r.run(70)
+    assert phone.charger("charge_behaviour") == "inhibit-charge" and phone.charger("current_max") == 1500
 
 
 def test_battery_boot_then_power_loss(phone, r):
@@ -210,7 +237,7 @@ def test_low_battery_wakes_the_display_once(phone, r):
 
 def test_silent_firmware_is_not_a_cable_change(phone, r):
     r.run(10)
-    f = phone.root / "sys/class/power_supply/qcom-battmgr-usb/online"
+    f = phone.root / "sys/class/power_supply/pm660-charger/online"
     f.unlink()
     assert not r.d.replugged()
     r.d.tick()
@@ -253,10 +280,29 @@ def test_throttle_and_overheat(phone, r):
     assert r.reasons == ["overheat"]
 
 
+def test_throttling_without_clock_control(phone, tmp_path):
+    for n in range(8):
+        phone.file(f"sys/devices/system/cpu/cpu{n}/online", 1)
+        phone.file(f"sys/devices/system/cpu/cpu{n}/cpu_capacity", 1024 if n < 4 else 600)
+
+    def running():
+        return [n for n in range(8) if int(phone.file(f"sys/devices/system/cpu/cpu{n}/online"))]
+    hw.cap_cpus(0.3, {})
+    assert running() == [0, 1, 4, 5, 6, 7]      # fast ones first, never the first core
+    hw.cap_cpus(1.0, {})
+    assert running() == [0, 4, 5, 6]
+    hw.cap_cpus(0.0, {})
+    assert running() == list(range(8))
+    standby.cores(False)
+    assert running() == [0, 4]
+    standby.cores(True)
+    assert running() == list(range(8))
+
+
 def test_charger_files_missing(phone, r):
     """An older kernel or a firmware that does not answer must not stop the daemon."""
-    (phone.root / "sys/class/power_supply/qcom-battmgr-usb/night_charging").unlink()
-    phone.usb.pop("night_charging")
+    (phone.root / "sys/class/power_supply/pm660-charger/charge_behaviour").unlink()
+    phone.usb.pop("charge_behaviour")
     r.run(20)
     phone.usb["online"] = 0
     r.run(70)
@@ -267,7 +313,7 @@ def test_release(phone, r):
     phone.cpu = 95000
     r.run(20)
     r.d.release()
-    assert phone.limit() == 0 and phone.max_freq() == 3000000
+    assert phone.charger("charge_behaviour") == "auto" and phone.max_freq() == 3000000
 
 
 def test_off_mode_reasons(phone, tmp_path, monkeypatch):

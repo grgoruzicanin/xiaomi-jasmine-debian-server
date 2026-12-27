@@ -37,7 +37,7 @@ def open_inputs():
             bits = bits << 64 | int(w, 16)
         name = hw.read(p + "/device/name", "")
         # only the phone's own buttons, not keyboards on a dock
-        if name in ("pmic_pwrkey", "pmic_resin", "gpio-keys") and any(bits >> k & 1 for k in KEYS):
+        if name in ("pm8941_pwrkey", "pm8941_resin", "gpio-keys") and any(bits >> k & 1 for k in KEYS):
             fds[os.open("/dev/input/" + os.path.basename(p), os.O_RDONLY | os.O_NONBLOCK)] = name
     return fds
 

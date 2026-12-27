@@ -104,6 +104,17 @@ def unsparse(data):
     return bytes(out)
 
 
+def test_unallocated_end_is_skipped(tmp_path):
+    raw = os.urandom(100 << 10) + bytes(28 << 10) + bytes(1 << 20)
+    (tmp_path / "raw").write_bytes(raw)
+    mksparse.convert(str(tmp_path / "raw"), str(tmp_path / "s"), 128 << 10)
+    disk = unsparse((tmp_path / "s").read_bytes())
+    assert disk[:128 << 10] == raw[:128 << 10] and disk[128 << 10:] == b"\xaa" * (1 << 20)
+    (tmp_path / "raw").write_bytes(raw[:-(1 << 20)] + b"x" + raw[-(1 << 20) + 1:])
+    with pytest.raises(SystemExit, match="behind"):
+        mksparse.convert(str(tmp_path / "raw"), str(tmp_path / "s"), 128 << 10)
+
+
 def test_wrong_target_release_is_refused(release, monkeypatch):
     monkeypatch.setattr(device, "PRODUCT", "another-phone")
     with pytest.raises(core.InstallError, match="not for"):
@@ -132,7 +143,7 @@ def test_flash_steps_must_match_declared_layout(release, tmp_path, monkeypatch):
     fb = Phone()
     bundle = core.Bundle(release[0])
     # Simulate a fork that changed both the installer and release requirements.
-    del bundle.requires["partitions"]["vendor_boot_b"]
+    del bundle.requires["partitions"]["vbmeta_b"]
     monkeypatch.setattr(device, "REQUIRES", bundle.requires)
     with pytest.raises(core.InstallError, match="flash steps"):
         core.install_usb(fb, bundle, test_seed.GOOD, str(tmp_path), lambda x: None)
@@ -149,7 +160,7 @@ def test_install(release, tmp_path):
     assert disk[seed.AREA:] == raw[seed.AREA:]
     assert fb.flashed["boot_a"] == fb.flashed["boot_b"] and bootimg.parse(fb.flashed["boot_a"])["ok"]
     # only these partitions may ever be written
-    assert set(fb.flashed) == {f"{p}_{s}" for p in ("boot", "vbmeta", "dtbo", "vendor_boot") for s in "ab"} | {"userdata"}
+    assert set(fb.flashed) == {f"{p}_{s}" for p in ("boot", "vbmeta") for s in "ab"} | {"userdata"}
     assert [w for w in fb.writes if w[0] != "flash"] == [("set_active", "a"), ("reboot",)]
     assert [w[1] for w in fb.writes if w[0] == "flash"][-1] == "boot_a"
 

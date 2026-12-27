@@ -1,10 +1,10 @@
-"""Recover a stalled Xiaomi 12 USB gadget or empty powered dock on attachment."""
+"""Recover a stalled USB gadget or empty powered dock on attachment."""
 import time
 from contextlib import ExitStack
 
 from . import hw
 
-UDC = "a600000.usb"
+UDC = "a800000.usb"
 BIND = "/sys/kernel/config/usb_gadget/phonectl/UDC"
 STATE = f"/sys/class/udc/{UDC}/state"
 ROLE = f"/sys/class/usb_role/{UDC}-role-switch/role"

@@ -26,10 +26,18 @@ volume_keys_held() {
 		n=/dev/input/${d##*/}
 		case "$(cat "$d/device/name" 2>/dev/null)" in
 		gpio-keys) evtest --query "$n" EV_KEY KEY_VOLUMEUP; [ $? -eq 10 ] && up=y ;;
-		pmic_resin) evtest --query "$n" EV_KEY KEY_VOLUMEDOWN; [ $? -eq 10 ] && down=y ;;
+		pm8941_resin) evtest --query "$n" EV_KEY KEY_VOLUMEDOWN; [ $? -eq 10 ] && down=y ;;
 		esac
 	done
 	[ $up$down = yy ]
+}
+
+rescue_wanted() { # nobody can react faster: watch until 5 s after the kernel started
+	until volume_keys_held; do
+		read -r up _ </proc/uptime
+		[ "${up%%.*}" -lt 5 ] || return 1
+		sleep 0.1
+	done
 }
 
 wait_for_disk() {
@@ -116,7 +124,7 @@ mountroot() {
 	fi
 	[ -z "$no_disk" ] || rescue "The internal storage was not found."
 	if flag phonectl.rescue; then rescue "Requested by the boot image."; fi
-	if volume_keys_held; then rescue "Both volume buttons were held."; fi
+	if rescue_wanted; then rescue "Both volume buttons were held."; fi
 
 	modprobe -q btrfs
 	mkdir -p $PHONECTL_TOP

@@ -8,7 +8,7 @@ import os
 
 from . import hw, state
 from .config import Config
-from .power import CHARGE, FIRMWARE, ChargeControl, PowerGuard, ThermalGuard
+from .power import CHARGE, FIRMWARE, RECOVERY_MA, ChargeControl, PowerGuard, ThermalGuard, charge_voltage
 from .screen import ALERT, CABLE, wake
 
 try:
@@ -55,7 +55,7 @@ class Uevents:
 
 
 class Daemon:
-    REFRESH = 60        # repeat the input limit this often
+    REFRESH = 60        # repeat the charger settings this often
     SETTLE = 10         # without power for this long: not just a loose cable
 
     def __init__(self, cfg, shutdown=None, clock=time.monotonic, wake=wake):
@@ -71,13 +71,12 @@ class Daemon:
         self.policies = hw.cpu_policies()
         self.level = 0.0
         self.stopping = None
-        self.last = None
         self.refreshed = 0.0
         self.external = None
         self.cable = None
         self.unplugged = None       # since when there is no external power
         self.warned = set()         # alerts shown since then
-        self.backstop = None
+        self.sent = {}              # charger settings: input limit, voltage
 
     def replugged(self):
         cable = hw.cable()
@@ -94,8 +93,6 @@ class Daemon:
     def tick(self):
         """One round. Returns the seconds to wait before the next one."""
         now = self.clock()
-        dt = 0.0 if self.last is None else min(now - self.last, 30.0)
-        self.last = now
         cable = hw.cable()              # first: a change after this is seen next time
         b, temps = hw.battery(), hw.temperatures()
         show = None                     # turn the display on: CABLE or ALERT
@@ -110,22 +107,23 @@ class Daemon:
                 show = CABLE
             self.external = b["external"]
             self.charge.refresh()
-            self.backstop = None
+            self.sent.clear()
         if now - self.refreshed > self.REFRESH:
             self.charge.refresh()
             self.refreshed = now
-            self.backstop = None
+            self.sent.clear()
 
         mode = self.charge.mode
-        limit = self.charge.step(b, dt)
+        ma = self.charge.step(b)
         if self.charge.mode != mode:
             log(f"battery: {self.charge.mode} (was {mode}), {b['soc']} %, {b['temp']} C")
-        if limit is not None and b["usb"]:
-            self._try("input limit", hw.set_input_limit, limit) or self.charge.refresh()
-        want = self.cfg["battery.firmware_backstop"] and self.cfg["battery.charge_stop"] <= 80
-        if b["usb"] and self.backstop != want:
-            if self._try("firmware charge stop", hw.set_night_charging, want):
-                self.backstop = want
+        if b["external"]:
+            self.setting("charger voltage", hw.set_charge_voltage, charge_voltage(self.cfg))
+            kind, offer = hw.supply()
+            # with the kind: the driver sets its own limit when it finds out what is connected
+            self.setting("input limit", hw.set_input_limit, min(offer, self.cfg["battery.input_limit_max_ma"]), kind)
+        if ma is not None:
+            self._try("charging", hw.set_charging, ma) or self.charge.refresh()
 
         reason = self.power.step(b, now) or self.heat.step(temps, now)
         if self.alerts(b, now):
@@ -143,7 +141,7 @@ class Daemon:
 
         left = self.power.remaining(now)
         state.put(state.RUN, "power.json", {
-            "mode": self.charge.mode, "limit_ma": self.charge.sent, "battery": b, "temps": temps,
+            "mode": self.charge.mode, "charge_ma": self.charge.sent, "battery": b, "temps": temps,
             "throttle": round(self.level, 2), "stopping": self.stopping,
             "armed": self.power.armed, "lost_at": self.power.lost_at,
             "shutdown_in": None if left is None else int(left),
@@ -154,7 +152,7 @@ class Daemon:
             self.shutdown(reason)
         if self.charge.mode in (CHARGE, FIRMWARE) and self.level == 0:
             return 4.0
-        steady = self.charge.avg is not None and abs(self.charge.avg) < 80 and self.level == 0
+        steady = b["external"] and abs(b["current_ma"] or 0) < 80 and self.level == 0
         return 5.0 if steady else 2.0
 
     def alerts(self, b, now):
@@ -176,6 +174,10 @@ class Daemon:
         self.warned |= new
         return bool(new)
 
+    def setting(self, what, func, value, key=None):
+        if self.sent.get(what) != (value, key) and self._try(what, func, value):
+            self.sent[what] = (value, key)
+
     def _try(self, what, func, *args):
         try:
             func(*args)
@@ -185,8 +187,8 @@ class Daemon:
             return False
 
     def release(self):
-        """Give the charger and the clocks back when we stop."""
-        self._try("input limit", hw.set_input_limit, 0)
+        """Leave a phone that charges by itself when we stop."""
+        self._try("charging", hw.set_charging, RECOVERY_MA)
         self._try("cpu limit", hw.cap_cpus, 0.0, self.policies)
 
     def poweroff(self, reason):
@@ -217,16 +219,16 @@ def main():
     signals = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
     signal.pthread_sigmask(signal.SIG_BLOCK, signals | {signal.SIGIO})
     stop = False
-    # The charger firmware needs a few seconds after boot
+    # The charger driver needs a few seconds after boot
     for _ in range(60):
         if d.firmware_ready():
             break
-        notify("STATUS=waiting for the battery firmware")
+        notify("STATUS=waiting for the charger")
         got = signal.sigtimedwait(signals, 1)
         if got and got.si_signo != signal.SIGHUP:
             return 0
     else:
-        log("the battery firmware does not answer; charging stays with the firmware")
+        log("the charger does not answer; it works by itself")
     notify("READY=1")
     log(f"charging between {cfg['battery.charge_start']} and {cfg['battery.charge_stop']} %"
         f" at {cfg['battery.charge_current_ma']} mA")

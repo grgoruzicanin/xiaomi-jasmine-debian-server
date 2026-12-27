@@ -243,12 +243,7 @@ def install_usb(fb, bundle, settings, tmp, log, progress=lambda x: None):
         if not bootimg.parse(f.read())["ok"]:
             raise InstallError("boot.img is damaged")
     put_seed(files["userdata.simg"], seed.pack_seed(settings))
-    blank = os.path.join(tmp, "blank.img")
-    with open(blank, "wb") as f:
-        f.write(bytes(1 << 20))
-    steps = []
-    for s in "ab":
-        steps += [(f"vbmeta_{s}", files["vbmeta.img"]), (f"dtbo_{s}", blank), (f"vendor_boot_{s}", blank)]
+    steps = [(f"vbmeta_{s}", files["vbmeta.img"]) for s in "ab"]
     # The system first: without it the new boot image has nothing to start
     steps += [("userdata", files["userdata.simg"]), ("boot_" + ("b" if slot == "a" else "a"), files["boot.img"]),
               ("boot_" + slot, files["boot.img"])]

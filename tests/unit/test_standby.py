@@ -1,5 +1,4 @@
-"""Was the phone started by the cable? Values seen on the phone: 0x80010 cable
-after a shutdown, 0x80001 restart."""
+"""Was the phone started by the cable?"""
 import os
 import shutil
 import subprocess
@@ -11,9 +10,8 @@ GEN = os.path.join(os.path.dirname(__file__), "../../src/overlay/usr/lib/systemd
 
 @pytest.mark.skipif(not shutil.which("sh"), reason="needs a shell")
 @pytest.mark.parametrize("cmdline,cable", [
-    ("ro bootinfo.pureason=0x80010 x=y", True), ("bootinfo.pureason=0x80020", True),
-    ("androidboot.mode=charger", True), ("bootinfo.pureason=0x80080 ro", False),
-    ("bootinfo.pureason=0x80001", False), ("bootinfo.pureason=0x80090", False), ("quiet ro", False)])
+    ("androidboot.mode=charger", True), ("ro androidboot.mode=charger x=y", True),
+    ("androidboot.mode=normal", False), ("quiet ro", False)])
 def test_start_by_cable(tmp_path, cmdline, cable):
     f = tmp_path / "cmdline"
     f.write_text(cmdline + "\n")

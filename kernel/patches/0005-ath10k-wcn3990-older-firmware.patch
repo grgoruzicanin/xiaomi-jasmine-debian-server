@@ -1,0 +1,245 @@
+Wi-Fi: features the phone's own WCN3990 firmware lacks.
+From the sdm660-mainline tree (github.com/sdm660-mainline/linux, sdm660-7.3.y, 6a38d9b6d839).
+
+diff --git a/drivers/net/wireless/ath/ath10k/core.c b/drivers/net/wireless/ath/ath10k/core.c
+--- a/drivers/net/wireless/ath/ath10k/core.c
++++ b/drivers/net/wireless/ath/ath10k/core.c
+@@ -773,6 +773,9 @@
+ 	[ATH10K_FW_FEATURE_SINGLE_CHAN_INFO_PER_CHANNEL] = "single-chan-info-per-channel",
+ 	[ATH10K_FW_FEATURE_PEER_FIXED_RATE] = "peer-fixed-rate",
+ 	[ATH10K_FW_FEATURE_IRAM_RECOVERY] = "iram-recovery",
++	[ATH10K_FW_FEATURE_NO_CHAN_STAT_EVENT] = "no-chan-stat-event",
++	[ATH10K_FW_FEATURE_NO_QUIET_MODE] = "no-quiet-mode",
++	[ATH10K_FW_FEATURE_PASSIVE_SCAN_5GHZ] = "passive-scan-5ghz",
+ };
+ 
+ static unsigned int ath10k_core_get_fw_feature_str(char *buf,
+diff --git a/drivers/net/wireless/ath/ath10k/core.h b/drivers/net/wireless/ath/ath10k/core.h
+--- a/drivers/net/wireless/ath/ath10k/core.h
++++ b/drivers/net/wireless/ath/ath10k/core.h
+@@ -838,6 +838,19 @@
+ 	/* Firmware support IRAM recovery */
+ 	ATH10K_FW_FEATURE_IRAM_RECOVERY = 22,
+ 
++	/* Firmware crashes when asked for channel stats events during scan. */
++	ATH10K_FW_FEATURE_NO_CHAN_STAT_EVENT = 23,
++
++	/* Firmware advertises WMI_SERVICE_THERM_THROT but crashes when it
++	 * receives the pdev quiet mode command.
++	 */
++	ATH10K_FW_FEATURE_NO_QUIET_MODE = 24,
++
++	/* Firmware does not tune the radio during active scan on 5 GHz
++	 * channels, all 5 GHz channels must be scanned passively.
++	 */
++	ATH10K_FW_FEATURE_PASSIVE_SCAN_5GHZ = 25,
++
+ 	/* keep last */
+ 	ATH10K_FW_FEATURE_COUNT,
+ };
+diff --git a/drivers/net/wireless/ath/ath10k/htt.h b/drivers/net/wireless/ath/ath10k/htt.h
+--- a/drivers/net/wireless/ath/ath10k/htt.h
++++ b/drivers/net/wireless/ath/ath10k/htt.h
+@@ -1929,6 +1929,10 @@
+ 	bool bundle_tx;
+ 	struct sk_buff_head tx_req_head;
+ 	struct sk_buff_head tx_complete_head;
++
++	u8 rx_in_ord_split_tid;
++	u16 rx_in_ord_split_peer_id;
++	struct sk_buff_head rx_in_ord_split;
+ };
+ 
+ struct ath10k_htt_tx_ops {
+diff --git a/drivers/net/wireless/ath/ath10k/htt_rx.c b/drivers/net/wireless/ath/ath10k/htt_rx.c
+--- a/drivers/net/wireless/ath/ath10k/htt_rx.c
++++ b/drivers/net/wireless/ath/ath10k/htt_rx.c
+@@ -296,6 +296,8 @@
+ 	skb_queue_purge(&htt->rx_in_ord_compl_q);
+ 	skb_queue_purge(&htt->tx_fetch_ind_q);
+ 
++	skb_queue_purge(&htt->rx_in_ord_split);
++
+ 	spin_lock_bh(&htt->rx_ring.lock);
+ 	ath10k_htt_rx_ring_free(htt);
+ 	spin_unlock_bh(&htt->rx_ring.lock);
+@@ -846,6 +848,8 @@
+ 	skb_queue_head_init(&htt->tx_fetch_ind_q);
+ 	atomic_set(&htt->num_mpdus_ready, 0);
+ 
++	skb_queue_head_init(&htt->rx_in_ord_split);
++
+ 	ath10k_dbg(ar, ATH10K_DBG_BOOT, "htt rx ring size %d fill_level %d\n",
+ 		   htt->rx_ring.size, htt->rx_ring.fill_level);
+ 	return 0;
+@@ -3161,6 +3165,10 @@
+ 	if (WARN_ON(!skb_queue_empty(amsdu)))
+ 		return -EINVAL;
+ 
++	msdu = skb_peek(list);
++	rxd = HTT_RX_BUF_TO_RX_DESC(hw,
++				    (void *)msdu->data - hw->rx_desc_ops->rx_desc_size);
++
+ 	while ((msdu = __skb_dequeue(list))) {
+ 		__skb_queue_tail(amsdu, msdu);
+ 
+@@ -3262,7 +3270,6 @@
+ 	struct ath10k_htt *htt = &ar->htt;
+ 	struct htt_resp *resp = (void *)skb->data;
+ 	struct ieee80211_rx_status *status = &htt->rx_status;
+-	struct sk_buff_head list;
+ 	struct sk_buff_head amsdu;
+ 	u16 peer_id;
+ 	u16 msdu_count;
+@@ -3297,16 +3304,32 @@
+ 		return -EINVAL;
+ 	}
+ 
++	if (!skb_queue_empty(&htt->rx_in_ord_split)) {
++		/* It might still be possible to handle this case if there is
++		 * only one peer that splits at each given moment. We are
++		 * bailing out because we should have a test case for this
++		 * before trying to fix it.
++		 */
++		if (tid != htt->rx_in_ord_split_tid
++		 || peer_id != htt->rx_in_ord_split_peer_id
++		 || offload) {
++			ath10k_warn(ar, "split amsdu did not resume immediately\n");
++			htt->rx_confused = true;
++			return -EIO;
++		}
++	}
++
+ 	/* The event can deliver more than 1 A-MSDU. Each A-MSDU is later
+ 	 * extracted and processed.
++	 *
++	 * It can also continue a previous A-MSDU.
+ 	 */
+-	__skb_queue_head_init(&list);
+ 	if (ar->hw_params.target_64bit)
+ 		ret = ath10k_htt_rx_pop_paddr64_list(htt, &resp->rx_in_ord_ind,
+-						     &list);
++						     &htt->rx_in_ord_split);
+ 	else
+ 		ret = ath10k_htt_rx_pop_paddr32_list(htt, &resp->rx_in_ord_ind,
+-						     &list);
++						     &htt->rx_in_ord_split);
+ 
+ 	if (ret < 0) {
+ 		ath10k_warn(ar, "failed to pop paddr list: %d\n", ret);
+@@ -3319,11 +3342,12 @@
+ 	 * separately.
+ 	 */
+ 	if (offload)
+-		ath10k_htt_rx_h_rx_offload(ar, &list);
++		ath10k_htt_rx_h_rx_offload(ar, &htt->rx_in_ord_split);
+ 
+-	while (!skb_queue_empty(&list)) {
++	while (!skb_queue_empty(&htt->rx_in_ord_split)) {
+ 		__skb_queue_head_init(&amsdu);
+-		ret = ath10k_htt_rx_extract_amsdu(&ar->hw_params, &list, &amsdu);
++		ret = ath10k_htt_rx_extract_amsdu(&ar->hw_params,
++						  &htt->rx_in_ord_split, &amsdu);
+ 		switch (ret) {
+ 		case 0:
+ 			/* Note: The in-order indication may report interleaved
+@@ -3339,12 +3363,15 @@
+ 			ath10k_htt_rx_h_enqueue(ar, &amsdu, status);
+ 			break;
+ 		case -EAGAIN:
+-			fallthrough;
++			htt->rx_in_ord_split_tid = tid;
++			htt->rx_in_ord_split_peer_id = peer_id;
++
++			return -EIO;
+ 		default:
+ 			/* Should not happen. */
+ 			ath10k_warn(ar, "failed to extract amsdu: %d\n", ret);
+ 			htt->rx_confused = true;
+-			__skb_queue_purge(&list);
++			__skb_queue_purge(&htt->rx_in_ord_split);
+ 			ath10k_core_start_recovery(ar);
+ 			return -EIO;
+ 		}
+diff --git a/drivers/net/wireless/ath/ath10k/mac.c b/drivers/net/wireless/ath/ath10k/mac.c
+--- a/drivers/net/wireless/ath/ath10k/mac.c
++++ b/drivers/net/wireless/ath/ath10k/mac.c
+@@ -324,9 +324,11 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	time_left = wait_for_completion_timeout(&ar->install_key_done, 3 * HZ);
+-	if (time_left == 0)
+-		return -ETIMEDOUT;
++	if (cmd != DISABLE_KEY) {
++		time_left = wait_for_completion_timeout(&ar->install_key_done, 3 * HZ);
++		if (time_left == 0)
++			return -ETIMEDOUT;
++	}
+ 
+ 	return 0;
+ }
+@@ -3190,7 +3192,6 @@
+ {
+ 	struct ath10k *ar = hw->priv;
+ 	struct ath10k_vif *arvif = (void *)vif->drv_priv;
+-	struct ieee80211_sta_vht_cap vht_cap = {};
+ 	int ret;
+ 
+ 	lockdep_assert_held(&ar->conf_mutex);
+@@ -3204,14 +3205,6 @@
+ 			    arvif->vdev_id, ret);
+ 
+ 	arvif->def_wep_key_idx = -1;
+-
+-	ret = ath10k_mac_vif_recalc_txbf(ar, vif, vht_cap);
+-	if (ret) {
+-		ath10k_warn(ar, "failed to recalc txbf for vdev %i: %d\n",
+-			    arvif->vdev_id, ret);
+-		return;
+-	}
+-
+ 	arvif->is_up = false;
+ 
+ 	ath10k_mac_txpower_recalc(ar);
+@@ -3448,6 +3441,11 @@
+ 			passive = channel->flags & IEEE80211_CHAN_NO_IR;
+ 			ch->passive = passive;
+ 
++			if (channel->band == NL80211_BAND_5GHZ &&
++			    test_bit(ATH10K_FW_FEATURE_PASSIVE_SCAN_5GHZ,
++				     ar->running_fw->fw_file.fw_features))
++				ch->passive = true;
++
+ 			/* the firmware is ignoring the "radar" flag of the
+ 			 * channel and is scanning actively using Probe Requests
+ 			 * on "Radar detection"/DFS channels which are not
+diff --git a/drivers/net/wireless/ath/ath10k/thermal.c b/drivers/net/wireless/ath/ath10k/thermal.c
+--- a/drivers/net/wireless/ath/ath10k/thermal.c
++++ b/drivers/net/wireless/ath/ath10k/thermal.c
+@@ -139,6 +139,11 @@
+ 	if (ar->state != ATH10K_STATE_ON)
+ 		return;
+ 
++	/* running_fw is only valid once the device is up */
++	if (test_bit(ATH10K_FW_FEATURE_NO_QUIET_MODE,
++		     ar->running_fw->fw_file.fw_features))
++		return;
++
+ 	period = ar->thermal.quiet_period;
+ 	duration = (period * ar->thermal.throttle_state) / 100;
+ 	enabled = duration ? 1 : 0;
+diff --git a/drivers/net/wireless/ath/ath10k/wmi.c b/drivers/net/wireless/ath/ath10k/wmi.c
+--- a/drivers/net/wireless/ath/ath10k/wmi.c
++++ b/drivers/net/wireless/ath/ath10k/wmi.c
+@@ -7095,7 +7095,9 @@
+ 		| WMI_SCAN_EVENT_FOREIGN_CHANNEL
+ 		| WMI_SCAN_EVENT_FOREIGN_CHANNEL_EXIT
+ 		| WMI_SCAN_EVENT_DEQUEUED;
+-	arg->scan_ctrl_flags |= WMI_SCAN_CHAN_STAT_EVENT;
++	if (!test_bit(ATH10K_FW_FEATURE_NO_CHAN_STAT_EVENT,
++		      ar->running_fw->fw_file.fw_features))
++		arg->scan_ctrl_flags |= WMI_SCAN_CHAN_STAT_EVENT;
+ 	arg->n_bssids = 1;
+ 	arg->bssids[0].bssid = "\xFF\xFF\xFF\xFF\xFF\xFF";
+ }

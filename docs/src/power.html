@@ -3,11 +3,11 @@
 <h2 id="hold">How the battery is kept healthy</h2>
 <ul>
 <li>At or below <b>50 %</b> it is charged slowly (500 mA) up to <b>70 %</b>.</li>
-<li>In between nothing happens on purpose: the server limits or raises the current it takes from the cable so that the battery is neither charged nor discharged. It is not discharged deliberately after reaching the upper value.</li>
+<li>In between charging is switched off. The server runs from the cable, and the battery rests: only a few milliamperes flow. It is not discharged deliberately after reaching the upper value.</li>
 <li>Above 40 °C the battery is not charged.</li>
-<li>As a second safety net the charger's own firmware stops at 80 %, even if the software fails.</li>
+<li>As a second safety net the charger itself stops at 4.15 V, which is about 85 %, even if the software fails.</li>
 </ul>
-<p>The phone's charger accepts exactly one control: how much current it may draw from USB. The system always takes its power from there first; the battery covers only what is missing. The server adjusts this limit all the time. That gives the same result as a bypass, without one existing in the hardware: a few milliamperes still flow in or out, which <code>phonectl status</code> shows as <i>Battery flow</i>.</p>
+<p>The charging current is set in the charger and does not depend on the server's load. The system always takes its power from USB first, as much as the charger or computer offers, up to 2 A (<code>battery.input_limit_max_ma</code>); the battery covers only what is missing. A few milliamperes still flow in or out, which <code>phonectl status</code> shows as <i>Battery flow</i>.</p>
 <h3>Change the thresholds</h3>
 <pre><code>sudo phonectl set battery.charge_start=40 battery.charge_stop=60
 sudo phonectl set battery.charge_current_ma 300</code></pre>

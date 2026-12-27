@@ -14,7 +14,7 @@
 <p>The screen shows battery, charging state, temperatures, load, memory, storage, uptime, and the address and speed of each network. IPv6 addresses appear only when no network has IPv4. Yellow and red values need attention. During the last 99 seconds before a shutdown after a power failure it shows only the countdown and the battery. The display turns off after 60 seconds (<code>display.timeout</code>). It is for reading only; nobody can log in or type there.</p>
 <p>Besides the buttons, these turn it on for the same time:</p>
 <ul>
-<li>a charger, cable or USB device is connected to or removed from the phone, or a wireless charger;</li>
+<li>a charger, cable or USB device is connected to or removed from the phone;</li>
 <li>external power has been gone for 10 seconds and the shutdown countdown is running, or the battery is nearly empty;</li>
 <li>the server shuts down because of power loss, an empty battery or heat;</li>
 <li>maintenance mode starts or ends.</li>
@@ -53,7 +53,7 @@ sudo nmcli device wifi connect "Name" password "Password"
 nmtui                                          # menus
 mmcli -m any                                   # modem and signal</code></pre>
 <h3>Wi-Fi</h3>
-<p>At its first start the server copies the Wi-Fi firmware and the factory Wi-Fi address from the phone's own partitions. With Ubuntu's general firmware 5 GHz hardly works on this phone; it is used only if the phone's own does not start. If the connection is lost, the server keeps trying for as long as it takes. Only <code>nmcli device disconnect</code> stops that.</p>
+<p>At its first start the server copies the firmware for Wi-Fi, Bluetooth, modem and graphics and the factory addresses of Wi-Fi and Bluetooth from the phone's own partitions. If the connection is lost, the server keeps trying for as long as it takes. Only <code>nmcli device disconnect</code> stops that.</p>
 <h2 id="dock">Docks and external drives</h2>
 <p>Ethernet adapters connect automatically. Drives are not mounted automatically, as on every Ubuntu server:</p>
 <pre><code>lsblk -f
@@ -68,9 +68,11 @@ echo '{ "data-root": "/srv/docker", "features": { "containerd-snapshotter": fals
 sudo systemctl restart docker</code></pre>
 <h2 id="video">Hardware video</h2>
 <p>The video unit appears as a V4L2 device and sleeps until it is used. With the ffmpeg package of Ubuntu:</p>
-<pre><code>ffmpeg -c:v h264_v4l2m2m -i in.mp4 -c:v h264_v4l2m2m -b:v 4M out.mp4</code></pre>
-<p>Decodes H.264, HEVC and VP9, encodes H.264 and HEVC. In 1080p it converts about 200 pictures per second.</p>
-<p>For 10-bit HEVC and VP9 use GStreamer (<code>v4l2h265dec</code>, <code>v4l2vp9dec</code>). The hardware decoders in ffmpeg only handle 8 bit, and hang when the resolution changes in the middle of a video.</p>
+<pre><code>ffmpeg -c:v h264_v4l2m2m -i in.mp4 -c:v h264_v4l2m2m -num_capture_buffers 16 -b:v 4M out.mp4</code></pre>
+<p>Decodes H.264, HEVC and VP9, encodes H.264 and HEVC, all with 8 bit. In 1080p it decodes about 130 pictures per second and encodes about 30, enough for one film in real time. The processor can convert faster, but is then fully busy.</p>
+<p>The encoder works with widths and heights that are multiples of 32. ffmpeg crashes when it gets others from something other than the hardware decoder. Enlarge the picture first:</p>
+<pre><code>ffmpeg -i in.mkv -vf "pad=ceil(iw/32)*32:ceil(ih/32)*32" -pix_fmt nv12 -c:v hevc_v4l2m2m -num_capture_buffers 16 -b:v 4M out.mp4</code></pre>
+<p>Keep <code>-num_capture_buffers 16</code>: with fewer, ffmpeg can leave out the last pictures when the phone is busy.</p>
 <p>Your user must be in the group <code>video</code>. Add it with <code>sudo adduser $USER video</code> and log in again. For containers add <code>--device /dev/video0 --device /dev/video1</code>.</p>
 <h2 id="data">Where data belongs</h2>
 <p><code>/home</code> and <code>/srv</code> survive updates and reinstallation over SSH. Everything else belongs to the system and is replaced. That includes installed packages, files in <code>/etc</code> and network connections added by hand. Set up Wi-Fi and mobile data in the installer to keep them.</p>

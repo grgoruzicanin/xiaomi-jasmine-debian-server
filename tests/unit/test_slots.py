@@ -20,7 +20,7 @@ class Phone:
 
     def __init__(self, tmp, monkeypatch):
         self.tmp, self.mp = tmp, monkeypatch
-        self.disk = test_boot.make(tmp / "sde")
+        self.disk = test_boot.make(tmp / "mmcblk0")
         for s in "ab":
             (tmp / f"boot_{s}").write_bytes(image("1.0.v1").ljust(300000, b"\xff"))
         (tmp / "boot-state").write_text("active=@a\nimage=1.0.v1\n")
@@ -30,7 +30,7 @@ class Phone:
 
     def slots(self):
         mounts = self.tmp / "mountinfo"
-        mounts.write_text(f"1 0 0:1 /{self.root} / rw - btrfs /dev/sda38 rw\n")
+        mounts.write_text(f"1 0 0:1 /{self.root} / rw - btrfs /dev/mmcblk0p72 rw\n")
         self.mp.setenv("PHONECTL_MOUNTS", str(mounts))
         return slots.Slots(str(self.tmp), self.disk, str(self.tmp / "boot_{}"), f"x phonectl.image={self.running}")
 
@@ -155,7 +155,7 @@ def test_power_cut_at_every_step(phone, monkeypatch):
     save = base / "save"
     save.mkdir()
     (base / "boot_b").write_bytes(image("1.0.v0").ljust(300000, b"\xff"))      # so that it has to be replaced
-    files = ("sde", "boot_a", "boot_b", "boot-state")
+    files = ("mmcblk0", "boot_a", "boot_b", "boot-state")
     for f in files:
         shutil.copy(base / f, save / f)
     cut, finished = 0, False
@@ -200,16 +200,16 @@ def repair(path):
                 raw, ents, at = t._load(f, lba)
             except gpt.GptError:
                 continue
-            f.seek(other * 4096)
-            h = bytearray(f.read(4096))
+            f.seek(other * test_boot.B)
+            h = bytearray(f.read(test_boot.B))
             h[88:92] = raw[88:92]
             h[16:20] = bytes(4)
             import struct
             import zlib
             struct.pack_into("<I", h, 16, zlib.crc32(h[:92]))
-            f.seek(other * 4096)
+            f.seek(other * test_boot.B)
             f.write(h)
-            f.seek((2 if other == 1 else n - 7) * 4096)
+            f.seek((2 if other == 1 else test_boot.BACKUP) * test_boot.B)
             f.write(ents)
             return
 

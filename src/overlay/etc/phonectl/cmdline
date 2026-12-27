@@ -1,13 +1,9 @@
 # Kernel parameters. One or more per line; applied with the next
 # `sudo update-initramfs -u`, on trial like every other boot change.
 boot=phonectl
-# Wi-Fi drops off the PCIe bus under load with power saving on that link
-pcie_aspm.policy=performance
 # recover by itself from a crash
 panic=10
 # only serious messages on the display; all are in the journal
 loglevel=3
 systemd.show_status=no
 console=tty0
-# the display needs less power at 60 Hz
-panel_l3_42_02_0a_dsc.refresh_rate=60

@@ -12,7 +12,7 @@ try:
 except ImportError:             # only when the tests run on Windows
     fcntl = termios = None
 
-FONT = "Uni2-TerminusBold32x16"         # doubled to 32x64 pixels: about 33 x 37 characters
+FONT = "Uni2-TerminusBold32x16"         # doubled to 32x64 pixels: about 33 x 33 characters
 TIOCGWINSZ = 0x5413
 MARGIN = 1
 CABLE, ALERT = b"cable", b"alert"       # messages of wake(); the panel limits how often CABLE works
@@ -77,7 +77,7 @@ class Screen:
         except (OSError, AttributeError):
             rows, cols = 0, 0
         # the corners of the display are round: keep a margin
-        return (cols or 33) - 2 * MARGIN, (rows or 37) - 2 * MARGIN
+        return (cols or 33) - 2 * MARGIN, (rows or 33) - 2 * MARGIN
 
     def draw(self, lines):
         """Only lines that changed are written."""

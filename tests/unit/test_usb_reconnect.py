@@ -54,7 +54,7 @@ def dock(port, monkeypatch, tmp_path):
                   usb.PORT + "power_role": "source [sink]",
                   f"/sys/class/udc/{usb.UDC}/function": ""})
     monkeypatch.setattr(hw, "ROOT", str(tmp_path))
-    controller = tmp_path / "sys/bus/platform/devices/a600000.usb/xhci-hcd.1.auto"
+    controller = tmp_path / "sys/bus/platform/devices/a800000.usb/xhci-hcd.1.auto"
     for n in (1, 2):
         state = controller / f"usb{n}/{n}-0:1.0/usb{n}-port1/state"
         state.parent.mkdir(parents=True)

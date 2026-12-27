@@ -4,10 +4,8 @@
 # cable is plugged in, so there is no new "power connected" event): restart.
 [ "$1" = poweroff ] || exit 0
 grep -qs -e power-loss -e battery-empty /run/phonectl/shutdown-reason || exit 0
-for s in /sys/class/power_supply/qcom-battmgr-usb /sys/class/power_supply/qcom-battmgr-wls; do
-	if [ "$(cat $s/online 2>/dev/null)" = 1 ]; then
-		echo "phonectl: external power is back, restarting" >/dev/kmsg
-		/usr/lib/klibc/bin/reboot
-	fi
-done
+if [ "$(cat /sys/class/power_supply/pm660-charger/online 2>/dev/null)" = 1 ]; then
+	echo "phonectl: external power is back, restarting" >/dev/kmsg
+	/usr/lib/klibc/bin/reboot
+fi
 exit 0

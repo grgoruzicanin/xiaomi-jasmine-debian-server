@@ -1,0 +1,297 @@
+Graphics and display clocks of the SDM660.
+From the sdm660-mainline tree (github.com/sdm660-mainline/linux, sdm660-7.3.y, 6a38d9b6d839).
+
+diff --git a/drivers/clk/qcom/clk-rcg.h b/drivers/clk/qcom/clk-rcg.h
+--- a/drivers/clk/qcom/clk-rcg.h
++++ b/drivers/clk/qcom/clk-rcg.h
+@@ -198,6 +198,7 @@
+ extern const struct clk_ops clk_byte2_ops;
+ extern const struct clk_ops clk_pixel_ops;
+ extern const struct clk_ops clk_gfx3d_ops;
++extern const struct clk_ops clk_gfx3d_src_ops;
+ extern const struct clk_ops clk_rcg2_shared_ops;
+ extern const struct clk_ops clk_rcg2_shared_floor_ops;
+ extern const struct clk_ops clk_rcg2_shared_no_init_park_ops;
+diff --git a/drivers/clk/qcom/clk-rcg2.c b/drivers/clk/qcom/clk-rcg2.c
+--- a/drivers/clk/qcom/clk-rcg2.c
++++ b/drivers/clk/qcom/clk-rcg2.c
+@@ -1319,6 +1319,113 @@
+ };
+ EXPORT_SYMBOL_GPL(clk_gfx3d_ops);
+ 
++static int clk_gfx3d_src_determine_rate(struct clk_hw *hw,
++					struct clk_rate_request *req)
++{
++	struct clk_rate_request parent_req = { .min_rate = 0, .max_rate = ULONG_MAX };
++	struct clk_rcg2_gfx3d *cgfx = to_clk_rcg2_gfx3d(hw);
++	struct clk_rcg2 *rcg = &cgfx->rcg;
++	struct clk_hw *xo, *p0, *p1, *curr_p;
++	const struct freq_tbl *f;
++	int ret;
++
++	xo = clk_hw_get_parent_by_index(hw, 0);
++	/*
++	 * When msm_gpu devfreq wants to put GPU to idle, it requests the rate
++	 * of 27 MHz (27000000) in function disable_clk() in
++	 * drivers/gpu/drm/msm/msm_gpu.c. It expects "rounding down to zero".
++	 * Check for any request below 30 MHz here and round it down to lowest:
++	 */
++	if (req->rate < 30000000) {
++		req->best_parent_hw = xo;
++		/* return 19.2 MHz even for 27 MHz requests */
++		req->best_parent_rate = clk_hw_get_rate(xo);
++		return 0;
++	}
++
++	f = qcom_find_freq(rcg->freq_tbl, req->rate);
++	if (!f || (req->rate != f->freq))
++		return -EINVAL;
++
++	/* Indexes of source from the parent map */
++	p0 = clk_hw_get_parent_by_index(hw, 1);
++	p1 = clk_hw_get_parent_by_index(hw, 2);
++
++	curr_p = clk_hw_get_parent(hw);
++
++	parent_req.rate = f->freq * (f->pre_div + 1) / 2;
++
++	if (curr_p == xo || curr_p == p1)
++		req->best_parent_hw = p0;
++	else if (curr_p == p0)
++		req->best_parent_hw = p1;
++
++	parent_req.best_parent_hw = clk_hw_get_parent(req->best_parent_hw);
++	parent_req.best_parent_rate = clk_hw_get_rate(parent_req.best_parent_hw);
++
++
++	ret = __clk_determine_rate(req->best_parent_hw, &parent_req);
++	if (ret)
++		return ret;
++
++	clk_hw_get_rate_range(req->best_parent_hw,
++	&parent_req.min_rate, &parent_req.max_rate);
++
++	if (req->min_rate > parent_req.min_rate)
++		parent_req.min_rate = req->min_rate;
++
++	if (req->max_rate < parent_req.max_rate)
++		parent_req.max_rate = req->max_rate;
++
++	req->best_parent_rate = parent_req.rate;
++
++	return 0;
++}
++
++static int clk_gfx3d_src_set_rate_and_parent(struct clk_hw *hw, unsigned long rate,
++					     unsigned long parent_rate, u8 index)
++{
++	struct clk_rcg2_gfx3d *cgfx = to_clk_rcg2_gfx3d(hw);
++	struct clk_rcg2 *rcg = &cgfx->rcg;
++	const struct freq_tbl *f;
++	u32 cfg;
++	int ret;
++
++	cfg = rcg->parent_map[index].cfg << CFG_SRC_SEL_SHIFT;
++
++	/*
++	 * For "idle" requests use parent_rate, which will be cxo rate of
++	 * 19.2 MHz, so that qcom_find_freq() call below can find the
++	 * actual correct entry in freq_tbl with the correct divider set.
++	 */
++	if (rate < 30000000)
++		rate = 19200000;
++
++	f = qcom_find_freq(rcg->freq_tbl, rate);
++	if (!f)
++		return -EINVAL;
++
++	/* Update the RCG-DIV */
++	cfg |= f->pre_div << CFG_SRC_DIV_SHIFT;
++
++	ret = regmap_write(rcg->clkr.regmap, rcg->cmd_rcgr + CFG_REG, cfg);
++	if (ret)
++		return ret;
++
++	return update_config(rcg);
++}
++
++const struct clk_ops clk_gfx3d_src_ops = {
++	.is_enabled = clk_rcg2_is_enabled,
++	.get_parent = clk_rcg2_get_parent,
++	.set_parent = clk_rcg2_set_parent,
++	.recalc_rate = clk_rcg2_recalc_rate,
++	.set_rate = clk_gfx3d_set_rate,
++	.set_rate_and_parent = clk_gfx3d_src_set_rate_and_parent,
++	.determine_rate = clk_gfx3d_src_determine_rate,
++};
++EXPORT_SYMBOL_GPL(clk_gfx3d_src_ops);
++
+ static int clk_rcg2_set_force_enable(struct clk_hw *hw)
+ {
+ 	struct clk_rcg2 *rcg = to_clk_rcg2(hw);
+diff --git a/drivers/clk/qcom/gcc-sdm660.c b/drivers/clk/qcom/gcc-sdm660.c
+--- a/drivers/clk/qcom/gcc-sdm660.c
++++ b/drivers/clk/qcom/gcc-sdm660.c
+@@ -2302,7 +2302,8 @@
+ 	.pd = {
+ 		.name = "usb_30_gdsc",
+ 	},
+-	.pwrsts = PWRSTS_OFF_ON,
++	/* TODO: Change to OFF_ON when USB drivers get proper suspend support */
++	.pwrsts = PWRSTS_RET_ON,
+ 	.flags = VOTABLE,
+ };
+ 
+diff --git a/drivers/clk/qcom/gpucc-sdm660.c b/drivers/clk/qcom/gpucc-sdm660.c
+--- a/drivers/clk/qcom/gpucc-sdm660.c
++++ b/drivers/clk/qcom/gpucc-sdm660.c
+@@ -18,7 +18,6 @@
+ #include "clk-alpha-pll.h"
+ #include "common.h"
+ #include "clk-regmap.h"
+-#include "clk-pll.h"
+ #include "clk-rcg.h"
+ #include "clk-branch.h"
+ #include "gdsc.h"
+@@ -99,18 +98,65 @@
+ 	{ .fw_name = "gcc_gpu_gpll0_clk" },
+ };
+ 
++/*
++ * Frequencies and PLL configuration
++ * The PLL source would be doing ping-pong between
++ * GPU-PLL0 and GPU-PLL1.
++ *  ====================================================
++ *  | F         | PLL SRC Freq | PLL postdiv | RCG Div |
++ *  ====================================================
++ *  | 160000000 | 640000000    |    1        |    4    |
++ *  | 266000000 | 532000000    |    1        |    2    |
++ *  | 370000000 | 740000000    |    1        |    2    |
++ *  | 465000000 | 930000000    |    1        |    2    |
++ *  | 588000000 | 1176000000   |    1        |    2    |
++ *  | 647000000 | 1294000000   |    1        |    2    |
++ *  | 700000000 | 1400000000   |    1        |    2    |
++ *  | 750000000 | 1500000000   |    1        |    2    |
++ *  ====================================================
++*/
++
++static const struct freq_tbl ftbl_gfx3d_clk_src_660[] = {
++	F( 19200000, 0,  1, 0, 0),
++	F(160000000, 0,  4, 0, 0),
++	F(266000000, 0,  2, 0, 0),
++	F(370000000, 0,  2, 0, 0),
++	F(430000000, 0,  2, 0, 0),
++	F(465000000, 0,  2, 0, 0),
++	F(585000000, 0,  2, 0, 0),
++	F(588000000, 0,  2, 0, 0),
++	F(647000000, 0,  2, 0, 0),
++	F(700000000, 0,  2, 0, 0),
++	F(750000000, 0,  2, 0, 0),
++	{ }
++};
++
++static const struct freq_tbl ftbl_gfx3d_clk_src_630[] = {
++	F( 19200000, 0,  1, 0, 0),
++	F(160000000, 0,  4, 0, 0),
++	F(240000000, 0,  2, 0, 0),
++	F(370000000, 0,  2, 0, 0),
++	F(465000000, 0,  2, 0, 0),
++	F(588000000, 0,  2, 0, 0),
++	F(647000000, 0,  2, 0, 0),
++	F(648000000, 0,  2, 0, 0),
++	F(700000000, 0,  2, 0, 0),
++	F(775000000, 0,  2, 0, 0),
++	{ }
++};
++
+ static struct clk_rcg2_gfx3d gfx3d_clk_src = {
+-	.div = 2,
+ 	.rcg = {
+ 		.cmd_rcgr = 0x1070,
+ 		.mnd_width = 0,
+ 		.hid_width = 5,
+ 		.parent_map = gpucc_parent_map_1,
++		.freq_tbl = ftbl_gfx3d_clk_src_660,
+ 		.clkr.hw.init = &(struct clk_init_data){
+ 			.name = "gfx3d_clk_src",
+ 			.parent_data = gpucc_parent_data_1,
+ 			.num_parents = ARRAY_SIZE(gpucc_parent_data_1),
+-			.ops = &clk_gfx3d_ops,
++			.ops = &clk_gfx3d_src_ops,
+ 			.flags = CLK_SET_RATE_PARENT | CLK_OPS_PARENT_ENABLE,
+ 		},
+ 	},
+@@ -305,27 +351,34 @@
+ static int gpucc_sdm660_probe(struct platform_device *pdev)
+ {
+ 	struct regmap *regmap;
+-	struct alpha_pll_config gpu_pll_config = {
++	/* 800MHz configuration for GPU PLLs */
++	const struct alpha_pll_config gpu_pll_config = {
+ 		.config_ctl_val = 0x4001055b,
+ 		.alpha = 0xaaaaab00,
+ 		.alpha_en_mask = BIT(24),
+ 		.vco_val = 0x2 << 20,
+ 		.vco_mask = 0x3 << 20,
+ 		.main_output_mask = 0x1,
++		/*
++		 * PLL_USER_CTL bits 11:8 are the main output's post-divider;
++		 * the frequency tables assume both PLLs divide by 1 there.
++		 */
++		.post_div_mask = GENMASK(11, 8),
++		.post_div_val = 0,
++		.l = 0x29,
++		.alpha_hi = 0xaa,
+ 	};
+ 
++	/* SDM630 uses slightly different frequency table */
++	if (of_device_is_compatible(pdev->dev.of_node, "qcom,gpucc-sdm630"))
++		gfx3d_clk_src.rcg.freq_tbl = ftbl_gfx3d_clk_src_630;
++
+ 	regmap = qcom_cc_map(pdev, &gpucc_sdm660_desc);
+ 	if (IS_ERR(regmap))
+ 		return PTR_ERR(regmap);
+ 
+-	/* 800MHz configuration for GPU PLL0 */
+-	gpu_pll_config.l = 0x29;
+-	gpu_pll_config.alpha_hi = 0xaa;
++	/* Apply initial 800 MHz configuration for both GPU PLLs */
+ 	clk_alpha_pll_configure(&gpu_pll0_pll_out_main, regmap, &gpu_pll_config);
+-
+-	/* 740MHz configuration for GPU PLL1 */
+-	gpu_pll_config.l = 0x26;
+-	gpu_pll_config.alpha_hi = 0x8a;
+ 	clk_alpha_pll_configure(&gpu_pll1_pll_out_main, regmap, &gpu_pll_config);
+ 
+ 	return qcom_cc_really_probe(&pdev->dev, &gpucc_sdm660_desc, regmap);
+diff --git a/drivers/clk/qcom/mmcc-sdm660.c b/drivers/clk/qcom/mmcc-sdm660.c
+--- a/drivers/clk/qcom/mmcc-sdm660.c
++++ b/drivers/clk/qcom/mmcc-sdm660.c
+@@ -984,7 +984,8 @@
+ 		.parent_data = mmcc_xo_dsi0pll_dsi1pll,
+ 		.num_parents = ARRAY_SIZE(mmcc_xo_dsi0pll_dsi1pll),
+ 		.ops = &clk_pixel_ops,
+-		.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE,
++		.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE |
++			 CLK_OPS_PARENT_ENABLE,
+ 	},
+ };
+ 
+@@ -998,7 +999,8 @@
+ 		.parent_data = mmcc_xo_dsi0pll_dsi1pll,
+ 		.num_parents = ARRAY_SIZE(mmcc_xo_dsi0pll_dsi1pll),
+ 		.ops = &clk_pixel_ops,
+-		.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE,
++		.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE |
++			 CLK_OPS_PARENT_ENABLE,
+ 	},
+ };
+ 
+@@ -2064,6 +2066,7 @@
+ 		.hw.init = &(struct clk_init_data){
+ 			.name = "mdss_axi_clk",
+ 			.parent_hws = (const struct clk_hw *[]){ &axi_clk_src.clkr.hw },
++			.num_parents = 1,
+ 			.ops = &clk_branch2_ops,
+ 		},
+ 	},

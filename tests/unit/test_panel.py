@@ -201,10 +201,10 @@ def test_standby_only_starts(panel):
 SAMPLE = {
     "time": 1766610000, "host": "home-server", "uptime": 93784,
     "battery": {"soc": 62, "status": "Not charging", "current_ma": -12.0, "voltage_mv": 3921.0, "temp": 29.4,
-                "cycles": 932, "health": 62, "usb": 1, "wireless": 0, "external": True, "input_mv": 9012.0,
+                "usb": 1, "external": True, "input_mv": 5012.0, "input_ma": 300.0,
                 "input_type": "PD"},
     "temps": {"cpu": 41.2, "pmic": 37.0, "gpu": 38.0, "battery": 29.4},
-    "power": {"mode": "hold", "limit_ma": 275, "throttle": 0, "stopping": None, "shutdown_in": None},
+    "power": {"mode": "hold", "charge_ma": 0, "throttle": 0, "stopping": None, "shutdown_in": None},
     "cpu": 7.3, "load": "0.21", "memory": {"total_kb": 7079000, "used_kb": 1203000},
     "disk": {"total": 236e9, "used": 21e9}, "drives": 1,
     "networks": [
@@ -409,7 +409,7 @@ def test_rescue_screen():
 
 def test_hardware_check_screen(tmp_path):
     report = tmp_path / "report.txt"
-    report.write_text("PHONECTL-VALIDATION 1\ninfo slot: _a\nok   cpu: 8 cores\nok   usb: a600000.usb\nEND\n")
+    report.write_text("PHONECTL-VALIDATION 1\ninfo slot: _a\nok   cpu: 8 cores\nok   usb: a800000.usb\nEND\n")
     assert "Read only." in boot_screen("checking_screen")
     assert "All 2 checks passed" in boot_screen("result_screen", str(report), "")
     report.write_text("ok   cpu: 8 cores\nFAIL device: \nFAIL buttons: " + "gpio-keys " * 9 + "\nEND\n")

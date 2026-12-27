@@ -21,7 +21,7 @@ mkdir -p "$tmp/top/@home" "$tmp/top/@srv" "$out"
 
 packages=$(grep -v '^#' "$top/rootfs/packages.list" | grep . | paste -sd,)
 debs=()
-for p in "linux-image-${krel}_" phonectl-firmware_ phonectl-server_; do
+for p in "linux-image-${krel}_" phonectl-server_; do
 	f=$(ls "$work"/debs/"$p"*.deb)
 	[ "$(wc -l <<<"$f")" = 1 ] || { echo "need exactly one $p*.deb" >&2; exit 1; }
 	debs+=("$f")
@@ -56,9 +56,8 @@ img = update.make_image(krel, root)
 open(out + "/boot.img", "wb").write(img)
 p = bootimg.parse(img)
 print("boot.img", len(img) >> 20, "MiB:", p["cmdline"])
-dtb = p["dtb"]
 # The same kernel and initramfs, but it only checks the hardware
-val = bootimg.build(p["kernel"][:-len(dtb)], p["ramdisk"], dtb, p["cmdline"].replace("phonectl.image=", "phonectl.validate phonectl.image=check."))
+val = bootimg.build(p["kernel"], p["ramdisk"], p["dtb"], p["cmdline"].replace("phonectl.image=", "phonectl.validate phonectl.image=check."))
 open(out + "/validate.img", "wb").write(val)
 with open(root + "/../boot-state", "w") as f:
     f.write(f"active=@a\nimage={bootimg.image_id(p['cmdline'])}\n")
@@ -70,12 +69,18 @@ unpacked=$(du -sb "$root" | cut -f1)
 tar --numeric-owner --xattrs --xattrs-include='*' --sort=name -C "$root" -cf - . | zstd -q -T0 -15 -f -o "$out/rootfs.tar.zst"
 
 echo "== disk image"
+# Not --shrink: without unallocated space Btrfs may refuse even small files with
+# "no space left" before the first start has enlarged it.
 rm -f "$tmp/userdata.img"
 truncate -s 6G "$tmp/userdata.img"
-mkfs.btrfs -q -L phonectl -U 6375706d-6964-4c12-8450-000000000001 --rootdir "$tmp/top" \
-	--subvol rw:@a --subvol rw:@home --subvol rw:@srv --compress zstd:9 --shrink -m single -d single "$tmp/userdata.img"
+mkfs.btrfs -q -L phonectl -U 6375706d-6964-4a32-8660-000000000001 --rootdir "$tmp/top" \
+	--subvol rw:@a --subvol rw:@home --subvol rw:@srv --compress zstd:9 -m single -d single "$tmp/userdata.img"
 btrfs check --readonly "$tmp/userdata.img" >/dev/null
-python3 "$top/tools/mksparse.py" "$tmp/userdata.img" "$out/userdata.simg"
+# the end of the last area that Btrfs has given to data or metadata
+used=$(btrfs inspect-internal dump-tree -t dev "$tmp/userdata.img" |
+	awk '/ DEV_EXTENT /{gsub(/[()]/, ""); at = $6} / length /{if (at + $NF > end) end = at + $NF} END{printf "%d", end}')
+[ "$used" -gt 100000000 ] || { echo "cannot tell which part of the image is used" >&2; exit 1; }
+python3 "$top/tools/mksparse.py" "$tmp/userdata.img" "$out/userdata.simg" "$used"
 
 python3 "$top/tools/mkbundle.py" "$out" "$version" "$unpacked"
 ls -l "$out"

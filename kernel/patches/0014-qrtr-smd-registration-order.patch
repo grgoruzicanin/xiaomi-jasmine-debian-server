@@ -1,0 +1,29 @@
+net: qrtr: smd: undo the registrations in the right order
+
+--- a/net/qrtr/smd.c
++++ b/net/qrtr/smd.c
+@@ -305,9 +305,11 @@
+ 	int ret;
+ 
+ 	ret = bus_register(&qrtr_bus);
+-	if (!ret)
+-		ret = register_rpmsg_driver(&qcom_smd_qrtr_driver);
+-	else
++	if (ret)
++		return ret;
++
++	ret = register_rpmsg_driver(&qcom_smd_qrtr_driver);
++	if (ret)
+ 		bus_unregister(&qrtr_bus);
+ 
+ 	return ret;
+@@ -315,8 +317,8 @@
+ 
+ static void __exit qcom_smd_qrtr_exit(void)
+ {
++	unregister_rpmsg_driver(&qcom_smd_qrtr_driver);
+ 	bus_unregister(&qrtr_bus);
+-	unregister_rpmsg_driver(&qcom_smd_qrtr_driver);
+ }
+ 
+ subsys_initcall(qcom_smd_qrtr_init);

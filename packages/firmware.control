@@ -1,9 +1,0 @@
-Package: phonectl-firmware
-Version: @VERSION@
-Architecture: all
-Maintainer: phonectl <root@localhost>
-Section: non-free/kernel
-Priority: optional
-Description: Signed coprocessor firmware for the phone
- Battery and charger (ADSP), modem, IPA, GPU and video codec firmware as
- shipped by the phone manufacturer.

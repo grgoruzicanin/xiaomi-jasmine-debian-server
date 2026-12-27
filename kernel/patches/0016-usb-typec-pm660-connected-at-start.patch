@@ -1,0 +1,23 @@
+usb: typec: qcom gen1: notice a partner that is connected at start
+
+After a start with a dock or charger connected the port kept toggling and
+never reported it: no USB devices behind the dock until it was replugged.
+
+--- a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c
++++ b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_port_gen1.c
+@@ -443,6 +443,15 @@
+ 
+ out:
+ 	mutex_unlock(&port->lock);
++
++	/*
++	 * The state machine can miss the short disable above. A partner that
++	 * is connected already then stays attached and raises no interrupt, so
++	 * have TCPM read the CC state once it is toggling.
++	 */
++	if (!ret && port->tcpm_port)
++		tcpm_cc_change(port->tcpm_port);
++
+ 	return ret;
+ }
+ 

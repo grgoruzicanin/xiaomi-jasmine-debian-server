@@ -1,7 +1,7 @@
 [Unit]
-Description=Take the Wi-Fi firmware and address from the phone's partitions (once)
+Description=Take the radio firmware and addresses from the phone's partitions (once)
 ConditionPathExists=!/var/lib/phonectl/wifi-firmware
-# Before udev loads the Wi-Fi driver. The storage is known from the initramfs.
+# Before udev loads the drivers. The storage is known from the initramfs.
 DefaultDependencies=no
 After=systemd-remount-fs.service systemd-journald.socket
 Before=systemd-udev-trigger.service sysinit.target shutdown.target

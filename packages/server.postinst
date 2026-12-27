@@ -1,6 +1,6 @@
 #!/bin/sh
 set -e
-UNITS="phonectl-powerd phonectl-panel phonectl-firstboot phonectl-health phonectl-usb-network phonectl-offline-rescue phonectl-poweroff phonectl-wifi-firmware phonectl-modem-data phonectl-sim rmtfs tqftpserv"
+UNITS="phonectl-powerd phonectl-panel phonectl-firstboot phonectl-health phonectl-usb-network phonectl-offline-rescue phonectl-poweroff phonectl-wifi-firmware phonectl-modem-data phonectl-modem-diag phonectl-sim rmtfs tqftpserv"
 if [ "$1" = configure ]; then
 	py3compile -p phonectl-server 2>/dev/null || true
 	for u in $UNITS; do systemctl enable -q "$u.service"; done

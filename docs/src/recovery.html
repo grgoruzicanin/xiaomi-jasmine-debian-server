@@ -1,4 +1,4 @@
-<h1>Emergency recovery: Xiaomi 12 (cupid)</h1>
+<h1>Emergency recovery: Xiaomi Mi A2 (jasmine)</h1>
 <p class="lead">Four ways in, from the simplest to the last resort. Try them in this order.</p>
 <h2 id="one">1. The server runs but is not reachable</h2>
 <p>Press <kbd>Power</kbd>: the display shows the network and the IP addresses. If there is none, use <a href="operate.html#maintenance">maintenance mode</a>: hold both volume buttons for 3 seconds, connect the cable to a computer, <code>ssh admin@172.16.42.1</code>.</p>
@@ -6,7 +6,7 @@
 <p>If the disk or the system is damaged, the phone starts a small rescue system by itself. You can also ask for it:</p>
 <ol class="steps">
 <li><span class="phone">On the phone:</span> hold <kbd>Power</kbd> for 15 seconds until it restarts.</li>
-<li>As soon as the logo disappears, press and hold both volume buttons until <b>RESCUE SYSTEM</b> appears. Do not hold them before the logo; the phone has its own functions for that.</li>
+<li>As soon as the logo disappears, press and hold both volume buttons within three seconds, until <b>RESCUE SYSTEM</b> appears. Do not hold them before the logo; the phone has its own functions for that.</li>
 <li>Connect the cable to a computer and log in as <code>root</code>, with your SSH key or, if you allowed password login in the installer, with your user's password:
 <pre><code>ssh root@172.16.42.1</code></pre></li>
 <li>Open the disk, repair it or copy your files:
@@ -33,19 +33,13 @@ fastboot getvar slot-unbootable:a
 fastboot getvar slot-retry-count:a</code></pre>
 <ul>
 <li><b>Unbootable or no tries left:</b> <code>fastboot set_active a</code>, then <code>fastboot reboot</code>.</li>
-<li><b>“Failed to load/authenticate boot image: Device Error” for every image:</b> the partition table may list the two slots inconsistently. This can happen when other software switches slots, for example <code>qbootctl -s</code>. Never use that command on this phone. The repair uses Xiaomi's own table for one storage unit from the official fastboot ROM for “cupid”.
-<div class="note stop"><p><b>Xiaomi 12 (cupid) only.</b> An incompatible partition table can make the phone unbootable. Run <code>fastboot getvar product</code> first. Stop unless it reports <code>cupid</code> and you have confirmed the fault and storage layout. Verify the file against <code>recovery/SHA256SUMS</code> before flashing.</p></div>
-<pre><code>cd recovery
-fastboot flash partition:4 gpt_both4.bin
-fastboot set_active a
-fastboot reboot</code></pre>
-This was used successfully on this phone. Only <code>partition:4</code>: the table of unit 0 would destroy your data.</li>
+<li><b>Every image is refused:</b> the partition table may list the two slots inconsistently. This can happen when other software switches slots, for example <code>qbootctl -s</code>. Never use that command on this phone. <code>fastboot set_active a</code> lets the bootloader write both slots again; if that does not help, go back to Android as described below.</li>
 </ul>
 <h2 id="android">Back to Android</h2>
-<p>Install Xiaomi's official <b>fastboot ROM</b> for “cupid”. Check the anti-rollback number first: the ROM's must not be lower than the one <code>fastboot getvar anti</code> reports.</p>
+<p>Install Xiaomi's official <b>fastboot ROM</b> for “jasmine” (Mi A2). ROMs for “wayne” (Mi 6X) are for another phone. Check the anti-rollback number first: the ROM's must not be lower than the one <code>fastboot getvar anti</code> reports.</p>
 <div class="note stop"><p><b>Never lock the bootloader</b> while this system is installed. A locked bootloader refuses to start it, and it can only be unlocked again through Xiaomi.</p></div>
 <h2 id="never">What is never written</h2>
-<p>The installer and server do not write to the bootloader (<code>xbl</code>, <code>abl</code>), the modem, <code>persist</code>, <code>modemst1/2</code>, <code>fsg</code> or any other firmware partition. The server changes only the try counters and status flags of <code>boot_a</code> and <code>boot_b</code> in the partition table. The manual repair above replaces the entire table for unit 4.</p>
+<p>The installer and server do not write to the bootloader (<code>xbl</code>, <code>abl</code>), the modem, <code>persist</code>, <code>modemst1/2</code>, <code>fsg</code> or any other firmware partition. The server changes only the try counters and status flags of <code>boot_a</code> and <code>boot_b</code> in the partition table.</p>
 <p>It is still wise to keep a copy of the partitions that hold the IMEI and the radio calibration. They exist only on your phone:</p>
 <pre><code>for p in persist modemst1 modemst2 fsg fsc; do
   ssh admin@home-server.local "sudo cat /dev/disk/by-partlabel/$p" &gt; $p.img

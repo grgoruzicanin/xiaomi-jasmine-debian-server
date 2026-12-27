@@ -221,19 +221,18 @@ def checks():
     n = len(glob.glob("/sys/devices/system/cpu/cpu[0-9]*/online")) or os.cpu_count()
     c.add("8 CPU cores online", os.cpu_count() == 8, f"{os.cpu_count()} of {n}")
     s = supplies()
-    b, u = s.get("qcom-battmgr-bat", {}), s.get("qcom-battmgr-usb", {})
-    c.add("battery readings", bool(b.get("capacity")), f"{b.get('capacity')} %, {b.get('status')}, "
-          f"{b.get('cycle_count')} cycles")
-    c.add("charging control", "input_current_limit" in u, f"input limit {u.get('input_current_limit')} uA")
+    b, u = s.get("qcom-battery", {}), s.get("pm660-charger", {})
+    c.add("battery readings", bool(b.get("capacity")), f"{b.get('capacity')} %, {b.get('status')}")
+    c.add("charging control", "charge_behaviour" in u, f"{u.get('charge_behaviour')}, "
+          f"{u.get('constant_charge_current')} uA up to {u.get('constant_charge_voltage')} uV, input limit {u.get('current_max')} uA")
     t = temperatures()
-    c.add("temperature sensors", len(t) > 10, f"{len(t)} sensors, hottest {max(t.values(), default=0):.0f} C")
+    c.add("temperature sensors", len(t) >= 10, f"{len(t)} sensors, hottest {max(t.values(), default=0):.0f} C")
     c.add("display", os.path.exists("/sys/class/graphics/fb0") and bool(glob.glob("/sys/class/backlight/*")),
           read("/sys/class/graphics/fb0/virtual_size"))
     names = [read(p) for p in glob.glob("/sys/class/input/event*/device/name")]
-    c.add("buttons", {"pmic_pwrkey", "pmic_resin", "gpio-keys"} <= set(names), ", ".join(names))
+    c.add("buttons", {"pm8941_pwrkey", "pm8941_resin", "gpio-keys"} <= set(names), ", ".join(names))
     rp = {read(p + "/name"): read(p + "/state") for p in glob.glob("/sys/class/remoteproc/*")}
-    c.add("battery/USB coprocessor (adsp)", rp.get("adsp") == "running", str(rp))
-    c.add("modem coprocessor", rp.get("modem") == "running", str(rp))
+    c.add("modem coprocessor", "running" in rp.values(), str(rp))
     wl = [os.path.basename(os.path.dirname(p)) for p in glob.glob("/sys/class/net/*/phy80211")]
     c.add("Wi-Fi adapter", bool(wl), ", ".join(wl))
     c.add("default route", bool(run("ip", "route", "show", "default")), run("ip", "route", "show", "default"))
@@ -247,7 +246,7 @@ def checks():
     dec = []
     for p in sorted(glob.glob("/sys/class/video4linux/video*/name")):
         dec.append(read(p))
-    c.add("hardware video codec", any("iris" in d or "venus" in d or "qcom" in d for d in dec), ", ".join(dec))
+    c.add("hardware video codec", any("venus" in d or "qcom" in d.lower() for d in dec), ", ".join(dec))
     w = read("/sys/class/watchdog/watchdog0/identity")
     c.add("watchdog", bool(w) or None, w or "the firmware offers none")
     c.add("USB device mode", usb_device_mode(glob.glob("/sys/class/udc/*"), typec()), str(typec()))
@@ -294,7 +293,7 @@ def stress(seconds):
             time.sleep(5)
             t = temperatures()
             f = [number(p) or 0 for p in sorted(glob.glob("/sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq"))]
-            b = supplies().get("qcom-battmgr-bat", {})
+            b = supplies().get("qcom-battery", {})
             hot = max((v for k, v in t.items() if "cpu" in k), default=0)
             log.append(f"{seconds - (end - time.monotonic()):4.0f} s  CPU {hot:.0f} C  battery {b.get('temp', '?')}/10 C  "
                        f"{b.get('current_now', '?')} uA  MHz {'/'.join(str(x // 1000) for x in f)}")
@@ -421,13 +420,13 @@ def wifi_link():
 
 def snapshot():
     s = supplies()
-    b = s.get("qcom-battmgr-bat", {})
+    b = s.get("qcom-battery", {})
     out = {f"{n}.online": d.get("online") for n, d in s.items() if "online" in d}
     out.update({"battery.status": b.get("status"), "battery.level": b.get("capacity")})
     out.update({f"usb.{k}": v for k, v in usb_devices().items()})
     out.update({f"net.{k}": v for k, v in networks().items()})
     out.update({f"typec.{k}": v for k, v in typec().items()})
-    for p in glob.glob("/sys/block/sd[g-z]"):
+    for p in glob.glob("/sys/block/sd*"):
         out["disk." + os.path.basename(p)] = f"{(number(p + '/size') or 0) >> 21} GiB"
     return out
 
@@ -481,9 +480,9 @@ def watch(a):
             if time.monotonic() >= next_flow:
                 next_flow = time.monotonic() + 10
                 s = supplies()
-                b, u = s.get("qcom-battmgr-bat", {}), s.get("qcom-battmgr-usb", {})
+                b, u = s.get("qcom-battery", {}), s.get("pm660-charger", {})
                 say(f"flow battery {b.get('current_now')} uA {b.get('voltage_now')} uV, input {u.get('voltage_now')} uV "
-                    f"limit {u.get('input_current_limit')} uA")
+                    f"{u.get('current_now')} uA, limit {u.get('current_max')} uA")
     except KeyboardInterrupt:
         pass
     finally:

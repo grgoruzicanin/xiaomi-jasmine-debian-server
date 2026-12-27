@@ -1,91 +1,65 @@
 """Decisions about charging, power loss and heat. No I/O: see powerd.py.
 
-The PMIC charger feeds the system from the USB input first. Whatever the input
-limit leaves over charges the battery, whatever is missing comes out of it.
-The charger firmware ignores every request except that input limit, so the
-limit is steered until the battery current is what we want: a gentle charge
-below the lower threshold, zero in between.
+The PMIC feeds the system from the USB input and charges the battery with a
+separate, adjustable current. Charging can be switched off while the input
+stays in use: then the battery rests and only helps out when the server needs
+more than the USB port gives.
 """
 
 CHARGE, HOLD, FIRMWARE, BATTERY, UNKNOWN = "charge", "hold", "firmware", "battery", "unknown"
-LIMIT_MIN, LIMIT_STEP = 100, 25
+RECOVERY_MA = 1000              # for a nearly empty battery
+CHARGE_STEP = 25
+FLOAT_MV, BACKSTOP_MV = 4400, 4150
 
 
 class ChargeControl:
-    """step() returns the input limit in mA to set, 0 = firmware default,
+    """step() returns the charging current in mA to set, 0 = do not charge,
     None = leave it alone."""
 
     def __init__(self, cfg):
         self.cfg = cfg
         self.mode = UNKNOWN
         self.charging = False       # between the thresholds: which way we came
-        self.limit = None           # what the loop wants, float
         self.sent = None
-        self.avg = None
-        self.drift_mah = 0.0        # charge moved since the hold began
 
-    def step(self, b, dt):
-        cfg = self.cfg
-        soc, ma, mv = b["soc"], b["current_ma"], b["voltage_mv"]
-        if b["external"] is None or soc is None or ma is None:
+    def step(self, b):
+        cfg, soc, mv, temp = self.cfg, b["soc"], b["voltage_mv"], b["temp"]
+        if b["external"] is None or soc is None:
             return self._enter(UNKNOWN)
         if not b["external"]:
             self.charging = False
             return self._enter(BATTERY)
-        # Nearly empty: let the firmware charge as it sees fit
+        hot = temp is not None and temp >= cfg["battery.charge_max_temp"]
+        cold = temp is not None and temp < 2.0
+        # Nearly empty: gain a reserve quickly
         if soc <= cfg["power.emergency_level"] + 2 or (mv and mv < cfg["power.emergency_voltage_mv"] + 150):
             self.charging = True
-            return self._enter(FIRMWARE, 0)
-
+            if not hot and not cold:
+                return self._enter(FIRMWARE, max(RECOVERY_MA, cfg["battery.charge_current_ma"]))
         if soc <= cfg["battery.charge_start"]:
             self.charging = True
         elif soc >= cfg["battery.charge_stop"]:
             self.charging = False
-        temp = b["temp"]
-        hot = temp is not None and temp >= cfg["battery.charge_max_temp"]
-        cold = temp is not None and temp < 2.0
-        mode = CHARGE if self.charging and not hot and not cold else HOLD
-        if mode != self.mode:
-            self.drift_mah = 0.0
-            self.avg = None
-            if self.limit is None:
-                self.limit = 500.0
-            self.mode = mode
-
-        self.avg = ma if self.avg is None else self.avg + 0.5 * (ma - self.avg)
-        if mode == CHARGE:
-            goal, slack = float(cfg["battery.charge_current_ma"]), 60
-        else:
-            # Aim at zero and give back what drifted in or out, so that a
-            # small measuring error cannot fill or drain the battery over days
-            self.drift_mah += ma * dt / 3600
-            self.drift_mah = max(-100.0, min(100.0, self.drift_mah))
-            goal, slack = max(-60.0, min(60.0, -self.drift_mah * 6)), 40
-        err = goal - self.avg
-        if abs(err) > slack:
-            vin = b["input_mv"] or 5000
-            per_ma = max(0.8, vin * 0.9 / max(mv or 3800, 3000))
-            # Load rises faster than it may drain the battery: catch up quickly
-            gain = 0.8 if err > 200 else 0.45
-            self.limit += gain * err / per_ma
-        self.limit = max(LIMIT_MIN, min(cfg["battery.input_limit_max_ma"], self.limit))
-        return self._send(int(round(self.limit / LIMIT_STEP) * LIMIT_STEP))
+        if self.charging and not hot and not cold:
+            return self._enter(CHARGE, cfg["battery.charge_current_ma"] // CHARGE_STEP * CHARGE_STEP)
+        return self._enter(HOLD, 0)
 
     def refresh(self):
-        """Forget what was sent: the firmware may have dropped it."""
+        """Forget what was sent: the charger may have dropped it."""
         self.sent = None
 
-    def _enter(self, mode, limit=None):
-        if mode != self.mode:
-            self.mode, self.limit, self.avg, self.drift_mah = mode, None, None, 0.0
-            self.sent = None
-        return None if limit is None else self._send(limit)
-
-    def _send(self, limit):
-        if limit == self.sent:
+    def _enter(self, mode, ma=None):
+        self.mode = mode
+        if ma == self.sent:
             return None
-        self.sent = limit
-        return limit
+        self.sent = ma
+        return ma
+
+
+def charge_voltage(cfg):
+    """Limit inside the charger, independent of the battery's level reading and
+    of this software: about 85 %, or full if the settings ask for more than 80 %."""
+    return BACKSTOP_MV if cfg["battery.firmware_backstop"] and cfg["battery.charge_stop"] <= 80 else FLOAT_MV
 
 
 class PowerGuard:

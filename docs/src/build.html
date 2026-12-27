@@ -8,13 +8,13 @@
 <div class="table"><table>
 <tr><th>Step</th><th>Script</th><th>Result</th></tr>
 <tr><td>Kernel</td><td><code>kernel/build.sh</code></td><td>Linux from kernel.org with the patches in <code>kernel/patches</code>, as Debian packages</td></tr>
-<tr><td>Packages</td><td><code>packages/build.sh</code></td><td><code>phonectl-server</code> (software in <code>src/</code>) and <code>phonectl-firmware</code> (modem, coprocessor, graphics and video firmware from pinned sources). The phone's own Wi-Fi firmware is not part of it; the server copies it from the phone at the first start.</td></tr>
+<tr><td>Packages</td><td><code>packages/build.sh</code></td><td><code>phonectl-server</code> (software in <code>src/</code>). The phone's own firmware is not part of it; the server copies it from the phone at the first start.</td></tr>
 <tr><td>System</td><td><code>rootfs/build.sh</code></td><td>Ubuntu from the package list <code>rootfs/packages.list</code>, boot images, disk image, archive</td></tr>
 <tr><td>Installer</td><td><code>installer/build.py</code></td><td><code>phonectl-installer.pyz</code></td></tr>
 <tr><td>Guides</td><td><code>tools/mkdocs.py</code></td><td>These pages, from <code>docs/src</code></td></tr>
 </table></div>
 <h2 id="pins">Pinned inputs</h2>
-<p><code>versions.env</code> lists them all: the kernel version and checksum, the firmware commits and checksums, and the date of Ubuntu's archive snapshot. Two builds with the same file use exactly the same packages.</p>
+<p><code>versions.env</code> lists them all: the kernel version and checksum, and the date of Ubuntu's archive snapshot. Two builds with the same file use exactly the same packages.</p>
 <h2 id="update">Newer Ubuntu packages</h2>
 <p>Change <code>UBUNTU_SNAPSHOT</code> to a newer date, increase <code>VERSION</code> in <code>src/phonectl/__init__.py</code>, build, and <a href="reinstall.html#ssh">reinstall over SSH</a>. If the new version does not work, the phone returns to the old one.</p>
 <h2 id="kernel">Newer kernel</h2>

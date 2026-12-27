@@ -1,4 +1,4 @@
-"""Gives the Bluetooth controller a fixed address; its own memory has none.
+"""Gives the Bluetooth controller its address; its own memory has none.
 
 Talks to the kernel's Bluetooth management interface directly, because the
 btmgmt tool only works with a terminal.
@@ -11,10 +11,19 @@ import struct
 import sys
 import time
 
-from . import hw
+from . import hw, state
 
 SET_PUBLIC_ADDRESS, COMPLETE, STATUS = 0x0039, 0x0001, 0x0002
 INVALID_INDEX = 0x11
+
+
+def factory():
+    """What wifi.py found in the persist partition."""
+    try:
+        addr = bytes.fromhex(state.get(state.VAR, "bluetooth.json")["address"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return addr if len(addr) == 6 else None
 
 
 def address(serial):
@@ -51,7 +60,7 @@ def control_socket():
 def main():
     index = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     serial = (hw.read("/sys/devices/soc0/serial_number") or hw.read("/etc/machine-id") or "").strip("\0\n ")
-    addr = address(serial)
+    addr = factory() or address(serial)
     status = None
     with control_socket() as s:
         s.settimeout(5)

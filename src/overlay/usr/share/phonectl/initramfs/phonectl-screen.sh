@@ -1,5 +1,5 @@
 # The screens of the boot script, in the style of tui.py. They are written to
-# standard output for a console of 33 x 37 characters; one character on each
+# standard output for a console of 33 x 33 characters; one character on each
 # side stays free because the display has round corners.
 WHITE='0;1' PLAIN=0 GREY='0;90' RED='0;91' GREEN='0;92' YELLOW='0;93' CYAN='0;96'
 ON_ORANGE='1;37;43' ON_CYAN='30;46'
@@ -29,7 +29,7 @@ center() { # colour, text
 }
 
 footer() { # lines at the bottom, the first one in yellow
-	printf '\033[%d;1H ' $((36 - $#))
+	printf '\033[%d;1H ' $((32 - $#))
 	rule 31
 	ink "$YELLOW" "$1"
 	[ $# -lt 2 ] || plain "$2"
@@ -89,7 +89,7 @@ rescue_screen() { # reason, login methods or nothing, fingerprint, USB error or 
 
 checking_screen() {
 	clear_screen
-	printf '\033[17;1H'
+	printf '\033[14;1H'
 	center "$ON_CYAN" " HARDWARE CHECK "
 	echo
 	center "$WHITE" "Testing hardware..."

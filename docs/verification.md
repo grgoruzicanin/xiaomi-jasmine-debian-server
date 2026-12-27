@@ -1,7 +1,7 @@
 # Verification
 
-Version 1.0.0, kernel 7.3.11-4 and 7.3.11-6, tested on 25 and 26 December 2026 on one Xiaomi 12
-("cupid", 8/256 GB), with a USB-C fast charger and with a computer's USB port.
+Version 1.0.0, kernel 7.3.11-1 to 7.3.11-5, tested on 26 and 27 December 2026 on one Xiaomi Mi A2
+("jasmine", 4 GB RAM), with a USB charger and with a computer's USB port.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
 an automated test (`tests/`). Open tests are listed under "Not tested".
@@ -11,56 +11,56 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Function | Evidence |
 |---|---|
 | Hardware check from memory, nothing written | Phone: 10 of 10 checks |
-| Installation over USB, through the browser page | Phone: about 20 s; 22 s later it is on the Wi-Fi and accepts SSH without touching the phone |
 | Installation over USB, from the command line | Phone, command line installer on x86-64 CachyOS |
 | Building on x86-64 | Built in an Ubuntu 26.04 container; the image runs on the phone |
-| Login with only a password, no SSH key | Phone: server, remote reinstallation and rescue system; a wrong password is refused |
+| Login with only a password, no SSH key | Phone: server, remote reinstallation and rescue system; a login without the password is refused |
 | Refusal of other phones, partition layouts, damaged files | Test |
-| Reinstallation over SSH | Phone, through the browser page: 53 s with the restart; `/home`, `/srv` and SSH identity kept |
-| Interrupted upload | Phone: running system unchanged, partial file removed |
-| Update that does not start | Phone: three starts cut short, previous image restored on the fourth |
-| Update that starts but whose SSH is broken | Phone: noticed, previous system back after the deadline (120 s for the test, default 600 s) |
+| Reinstallation over SSH | Phone, from the command line: 33 s plus the restart; `/home` and SSH identity kept |
+| Kernel that cannot start at all | Phone: the bootloader gave up after five attempts and started the previous version, 70 s in total |
+| Update that starts but whose SSH is broken | Phone: noticed, previous system back after the deadline (default 600 s) |
 | Rollback, back and forth | Phone |
-| Power fails and returns within 60 s | Phone: 38 s on battery, countdown cancelled |
-| Power fails for longer | Phone: safe shutdown after 62 s, starts by itself when power returns |
+| Power fails and returns within 60 s | Phone: countdown cancelled |
+| Power fails for longer | Phone: safe shutdown after 60 s, starts by itself when power returns |
 | Power returns during the shutdown | Phone: restarted by itself |
-| Emergency shutdown on an empty battery | Phone: shut down, stayed off, started by itself when charged |
+| Emergency shutdown on an empty battery | Test: shuts down at 10 % or low voltage, starts again only when charged |
 | Started on battery | Phone |
-| Off with the power button | Phone: stays off after unplugging and plugging in; button starts it |
-| Heat shutdown | Phone, with the limit lowered to 60 °C: shutdown, cooling in off mode, start by itself |
-| Throttling | Phone: full load settles at 79 to 80 °C |
-| Battery held between thresholds | Phone: 22 mA average while holding |
-| Slow charging | Phone: 532 mA on average at a setting of 500 mA, briefly up to 740 mA; none above 40 °C |
-| Kernel crash | Phone |
-| Frozen kernel | Phone: hardware watchdog restarts it, reachable again within a minute |
-| Display, brightness, buttons, maintenance mode | Phone, also the display timeout |
+| Off with the power button | Phone: stays off after plugging in; button starts it |
+| Heat shutdown | Phone, with the limit lowered to 55 °C: shutdown, cooling in off mode, start by itself |
+| Throttling | Phone, with the limit lowered to 55 °C: full load settles at 52 to 55 °C. At the normal limit it is not needed: full load reaches about 73 °C |
+| Battery held between thresholds | Phone: 3 mA while holding |
+| Slow charging | Phone: 192 mA at a setting of 200 mA; 262 mA at a setting of 500 mA, limited by the computer's USB port |
+| Processor clocks | Phone: every step measured with a counted loop, up to 1843 and 2208 MHz; no wrong results under changing load |
+| Kernel crash | Phone: restarts by itself, reachable again after 35 s |
+| Frozen kernel | Phone: hardware watchdog restarts it, reachable again after 80 s |
+| Display, brightness, buttons, maintenance mode | Phone |
 | Maintenance mode by itself after 5 minutes without network | Phone |
-| Rescue system with SSH login over USB | Phone: with a key and with the password; started with the volume buttons; disk opened, files read |
-| Wi-Fi | Phone: 5 GHz, about 630 Mbit/s |
-| Ethernet fails, Wi-Fi takes over, and back | Phone: Wi-Fi took over when a directly connected ASIX AX88179 adapter was unplugged; the way back is not recorded |
-| USB-C dock with its power supply | Phone: a powered Dell WD19TB charged it while a flash drive on the front USB-A port was detected and an Ethernet adapter was in use |
+| Rescue system with SSH login over USB | Phone: with the password; started with the volume buttons; disk opened, files listed |
+| Wi-Fi | Phone: 5 GHz, about 270 Mbit/s through SSH |
+| Mobile data | Phone: Telemach (Croatia) SIM without PIN, 4G, about 15 Mbit/s |
+| Wi-Fi fails, mobile data takes over, and back | Phone: 0 of 64 pings lost |
+| Ethernet fails, Wi-Fi takes over, and back | Phone: 0 of 90 pings lost |
+| USB-C dock with its power supply | Phone: a powered Dell WD19TB supplied it while a flash drive and an Ethernet adapter were in use; everything back 6 s after reconnecting |
+| Restart with the dock connected | Phone: Ethernet adapter and flash drive work again without replugging. Needs kernel 7.3.11-5 |
 | Restart on a computer's USB port | Phone |
-| USB Ethernet adapter | Phone: UGREEN ASIX AX88179A on the rear Thunderbolt port of the dock: connected by DHCP, reached the internet, took priority over Wi-Fi |
-| USB drives | Phone: detected (Verbatim flash drive) and mounted while charging |
-| Bluetooth | Phone: BLE data transfer, tethering after a restart without re-pairing, stereo playback and reception plus headset microphone with PulseAudio |
-| Hardware video decoding | Phone: H.264, HEVC and VP9 identical to software. VP9 needs kernel 7.3.11-7, tested as a module on 7.3.11-6 |
-| Hardware video encoding | Phone: H.264 and HEVC; four 1080p jobs in parallel |
-| 10-bit and 4K video, resolution changes | Phone: identical to software decoding; 10 bit and resolution changes with GStreamer. Resolution changes need kernel 7.3.11-7, tested as a module on 7.3.11-6 |
-| Docker | Phone: containers with limits, port forwarding, access from the network; removed again |
-| Diagnostics report | Phone: 29 of 30 checks (no SIM); searched for passwords, keys, addresses and names |
-| Start time, memory, storage | Phone: about 18 s to start, about 600 MB in use; the clock is right |
+| USB Ethernet adapter | Phone: UGREEN ASIX AX88179A on the dock: connected by DHCP, reached the internet, took priority over Wi-Fi; about 210 Mbit/s through SSH |
+| USB drives | Phone: detected (Verbatim flash drive) and mounted on the dock; 200 MB written and read back identical |
+| Bluetooth | Phone: factory address, finds devices |
+| Hardware video decoding | Phone: H.264, HEVC and VP9 identical to software. Needs kernel 7.3.11-4 |
+| Hardware video encoding | Phone: H.264 and HEVC in 1080p, also while other video jobs run. Needs kernel 7.3.11-4 |
+| Docker | Phone: container with limits, port forwarding, access from the network; removed again |
+| Diagnostics report | Phone: 29 of 29 checks |
+| Start time, memory, storage | Phone: about 15 s to start, about 450 MB in use, about 320 MB/s writing |
 
 ## Not tested
 
 | Function | How to test |
 |---|---|
-| Processor clocks | Measure every step with a counted loop |
-| Mobile data and failover to it (the modem runs; no SIM card was available) | `docs/diagnostics.html`, "SIM card" |
-| Restart with the dock connected | Restart and check `lsusb` and `nmcli device` |
+| Interrupted upload | Break the connection while the installer uploads |
+| Update that does not start (an automated test covers it) | Cut three starts short |
+| Bluetooth data and audio | Pair a device |
+| 10-bit and 4K video, resolution changes | Compare with software decoding |
 
 ## Does not work
 
-- **No real battery bypass.** The charger only accepts an input current limit; the
-  software uses it to keep the battery current near zero.
-- **The bootloader does not count failed starts** (counter unchanged after three).
-  A kernel that cannot start at all has to be replaced over USB.
+- **No real battery bypass.** The charger can stop charging, but not disconnect the
+  battery; the software uses it to keep the battery current near zero.

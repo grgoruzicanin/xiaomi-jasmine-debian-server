@@ -5,10 +5,10 @@
 <div class="table"><table>
 <tr><th>What fails</th><th>Who notices</th><th>Result</th></tr>
 <tr><td>The system does not start</td><td>The start-up system (initramfs), after 3 attempts</td><td>It restores the previous boot image and system.</td></tr>
-<tr><td>The kernel dies before it can start anything</td><td>Nobody: the bootloader <a href="limits.html#counter">does not count failed starts</a></td><td>It needs your hands, see below.</td></tr>
+<tr><td>The kernel dies before it can start anything</td><td>The bootloader, after 5 attempts</td><td>It starts the previous version from the other boot partition. This takes one to two minutes.</td></tr>
 <tr><td>It starts, but SSH, network or battery supervision do not work within 10 minutes</td><td>The health check</td><td>It restores the previous version and restarts.</td></tr>
 </table></div>
-<p>One case needs your hands: a kernel that dies before it can start anything. Start fastboot mode with the buttons and <a href="recovery.html#three">install over USB</a>. The kernels in the releases have been started on the phone, so this only concerns kernels you build yourself. Try those first when you are near the phone.</p>
+<p>One case needs your hands: a version that has already proven itself and later stops starting. The bootloader <a href="limits.html#counter">does not count failed starts</a> for it. Start fastboot mode with the buttons and <a href="recovery.html#three">install over USB</a>.</p>
 <p>A power failure during an update is covered as well: at every moment one complete, working version is on the phone.</p>
 <h2 id="apt">Ubuntu updates</h2>
 <p>Security updates install themselves. For everything else:</p>

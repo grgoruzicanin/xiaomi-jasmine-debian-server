@@ -1,0 +1,395 @@
+media: venus: make video work with the firmware of the SDM660
+
+Its Venus 4.4 has one core for decoding and encoding, and its firmware
+- refuses the placeholder address that marks the end of a stream,
+- reports the end of a stream without a picture buffer,
+- wants the 8x8 transform setting in the 3xx message format,
+- refuses encoder input buffers without room behind the picture,
+- never sends the stream headers when they are asked for separately.
+The encoder also has to power the core it shares with the decoder, and one
+must not switch it while the other works. The voltages for its clock rates
+come from the device tree.
+Wait for the resolution in G_FMT: ffmpeg loses data when it is not known yet.
+
+--- a/drivers/media/platform/qcom/venus/core.c
++++ b/drivers/media/platform/qcom/venus/core.c
+@@ -461,6 +461,7 @@
+ 		return -ENODEV;
+ 
+ 	mutex_init(&core->pm_lock);
++	mutex_init(&core->vcodec_lock);
+ 
+ 	core->pm_ops = venus_pm_get(core->res->hfi_version);
+ 	if (!core->pm_ops)
+@@ -622,6 +623,7 @@
+ 
+ 	venus_unreserve_iova_region(dev, core->iova_state);
+ 
++	mutex_destroy(&core->vcodec_lock);
+ 	mutex_destroy(&core->pm_lock);
+ 	mutex_destroy(&core->lock);
+ 	venus_dbgfs_deinit(core);
+--- a/drivers/media/platform/qcom/venus/core.h
++++ b/drivers/media/platform/qcom/venus/core.h
+@@ -193,6 +193,8 @@
+  * @dump_core:	a flag indicating that a core dump is required
+  * @ocs:	OF changeset pointer
+  * @hwmode_dev:	a flag indicating that HW_CTRL_TRIGGER is used in clock driver
++ * @vcodec_users: decoder and encoder using the only core of a chip
++ * @vcodec_lock: protects vcodec_users
+  * @iova_state: a pointer to an array of dma_iova_state entries reserved for restricted IOVA region
+  */
+ struct venus_core {
+@@ -255,6 +257,8 @@
+ 	unsigned long dump_core;
+ 	struct of_changeset *ocs;
+ 	bool hwmode_dev;
++	unsigned int vcodec_users;
++	struct mutex vcodec_lock;
+ 	struct dma_iova_state *iova_state;
+ };
+ 
+@@ -343,6 +347,9 @@
+ 	struct v4l2_ctrl_hdr10_mastering_display mastering;
+ };
+ 
++/* A picture message without a picture buffer: only the end of the stream */
++#define VENUS_NO_BUFFER_TAG	U32_MAX
++
+ struct venus_buffer {
+ 	struct vb2_v4l2_buffer vb;
+ 	struct list_head list;
+@@ -351,6 +358,7 @@
+ 	struct list_head reg_list;
+ 	u32 flags;
+ 	struct list_head ref_list;
++	bool fw_owned;
+ };
+ 
+ struct clock_data {
+@@ -531,6 +539,7 @@
+ 	unsigned int bit_depth;
+ 	unsigned int pic_struct;
+ 	bool next_buf_last;
++	unsigned long eos_pending;
+ 	bool drain_active;
+ 	enum venus_inst_modes flags;
+ 	struct ida dpb_ids;
+--- a/drivers/media/platform/qcom/venus/helpers.c
++++ b/drivers/media/platform/qcom/venus/helpers.c
+@@ -954,7 +954,8 @@
+ 	uv_sclines = ALIGN(((height + 1) >> 1), 16);
+ 
+ 	y_plane = y_stride * y_sclines;
+-	uv_plane = uv_stride * uv_sclines;
++	/* The SDM660 encoder refuses input buffers without room behind the picture */
++	uv_plane = uv_stride * uv_sclines + SZ_4K;
+ 	size = y_plane + uv_plane;
+ 
+ 	return ALIGN(size, SZ_4K);
+@@ -1502,6 +1503,12 @@
+ 
+ 	v4l2_m2m_buf_queue(m2m_ctx, vbuf);
+ 
++	/* It only carried the end of the stream, the firmware still has it */
++	if (to_venus_buffer(vbuf)->fw_owned) {
++		to_venus_buffer(vbuf)->fw_owned = false;
++		return;
++	}
++
+ 	/* Skip processing queued capture buffers after LAST flag */
+ 	if (inst->session_type == VIDC_SESSION_TYPE_DEC &&
+ 	    V4L2_TYPE_IS_CAPTURE(vb->vb2_queue->type) &&
+--- a/drivers/media/platform/qcom/venus/hfi_cmds.c
++++ b/drivers/media/platform/qcom/venus/hfi_cmds.c
+@@ -288,7 +288,9 @@
+ 		struct hfi_session_empty_buffer_uncompressed_plane0_pkt *pkt,
+ 		void *cookie, struct hfi_frame_data *in_frame)
+ {
+-	if (!cookie || !in_frame->device_addr)
++	/* Only the end of the stream comes without a buffer */
++	if (!cookie || (!in_frame->device_addr &&
++			!(in_frame->flags & HFI_BUFFERFLAG_EOS)))
+ 		return -EINVAL;
+ 
+ 	pkt->shdr.hdr.size = sizeof(*pkt);
+@@ -1153,6 +1155,13 @@
+ 		pkt->shdr.hdr.size += sizeof(u32) + sizeof(*multi);
+ 		break;
+ 	}
++	case HFI_PROPERTY_PARAM_VENC_H264_TRANSFORM_8X8: {
++		struct hfi_h264_8x8_transform *in = pdata, *tm = prop_data;
++
++		tm->enable_type = in->enable_type;
++		pkt->shdr.hdr.size += sizeof(u32) + sizeof(*tm);
++		break;
++	}
+ 	case HFI_PROPERTY_PARAM_VENC_INTRA_REFRESH: {
+ 		struct hfi_intra_refresh *in = pdata;
+ 		struct hfi_intra_refresh_3x *intra = prop_data;
+@@ -1251,13 +1260,6 @@
+ 		break;
+ 	}
+ 
+-	case HFI_PROPERTY_PARAM_VENC_H264_TRANSFORM_8X8: {
+-		struct hfi_h264_8x8_transform *in = pdata, *tm = prop_data;
+-
+-		tm->enable_type = in->enable_type;
+-		pkt->shdr.hdr.size += sizeof(u32) + sizeof(*tm);
+-		break;
+-	}
+ 	case HFI_PROPERTY_PARAM_VENC_SESSION_QP_RANGE_V2: {
+ 		struct hfi_quantization_range_v2 *in = pdata, *range = prop_data;
+ 		u32 min_qp, max_qp;
+--- a/drivers/media/platform/qcom/venus/hfi_msgs.c
++++ b/drivers/media/platform/qcom/venus/hfi_msgs.c
+@@ -580,6 +580,9 @@
+ 		pic_type = pkt->picture_type;
+ 		output_tag = pkt->output_tag;
+ 
++		if ((hfi_flags & HFI_BUFFERFLAG_EOS) && !pkt->packet_buffer)
++			output_tag = VENUS_NO_BUFFER_TAG;
++
+ 		if (pkt->stream_id == 0)
+ 			buffer_type = HFI_BUFFER_OUTPUT;
+ 		else if (pkt->stream_id == 1)
+--- a/drivers/media/platform/qcom/venus/pm_helpers.c
++++ b/drivers/media/platform/qcom/venus/pm_helpers.c
+@@ -343,6 +343,11 @@
+ 	if (ret)
+ 		return ret;
+ 
++	/* Optional: the voltage that each clock rate needs */
++	ret = devm_pm_opp_of_add_table(core->dev);
++	if (ret && ret != -ENODEV)
++		return ret;
++
+ 	if (!res->vcodec_pmdomains)
+ 		return 0;
+ 
+@@ -476,7 +481,8 @@
+ {
+ 	void __iomem *ctrl;
+ 
+-	if (session_type == VIDC_SESSION_TYPE_DEC)
++	/* With a single core the encoder shares the one of the decoder */
++	if (session_type == VIDC_SESSION_TYPE_DEC || core->res->vcodec_num == 1)
+ 		ctrl = core->wrapper_base + WRAPPER_VDEC_VCODEC_POWER_CONTROL;
+ 	else
+ 		ctrl = core->wrapper_base + WRAPPER_VENC_VCODEC_POWER_CONTROL;
+@@ -487,6 +493,38 @@
+ 		writel(1, ctrl);
+ }
+ 
++static int vcodec_power_v3(struct venus_core *core, u32 session_type,
++			   struct clk **clks, int on)
++{
++	bool shared = core->res->vcodec_num == 1;
++	bool control = true;
++	int ret = 0;
++
++	mutex_lock(&core->vcodec_lock);
++
++	/* Leave the power of a shared core alone while the other side uses it */
++	if (shared)
++		control = core->vcodec_users == (on == POWER_ON ? 0 : 1);
++
++	if (control)
++		vcodec_control_v3(core, session_type, true);
++
++	if (on == POWER_ON)
++		ret = vcodec_clks_enable(core, clks);
++	else
++		vcodec_clks_disable(core, clks);
++
++	if (control)
++		vcodec_control_v3(core, session_type, false);
++
++	if (shared && !ret)
++		core->vcodec_users += on == POWER_ON ? 1 : -1;
++
++	mutex_unlock(&core->vcodec_lock);
++
++	return ret;
++}
++
+ static int vdec_get_v3(struct device *dev)
+ {
+ 	struct venus_core *core = dev_get_drvdata(dev);
+@@ -498,18 +536,8 @@
+ static int vdec_power_v3(struct device *dev, int on)
+ {
+ 	struct venus_core *core = dev_get_drvdata(dev);
+-	int ret = 0;
+-
+-	vcodec_control_v3(core, VIDC_SESSION_TYPE_DEC, true);
+-
+-	if (on == POWER_ON)
+-		ret = vcodec_clks_enable(core, core->vcodec0_clks);
+-	else
+-		vcodec_clks_disable(core, core->vcodec0_clks);
+ 
+-	vcodec_control_v3(core, VIDC_SESSION_TYPE_DEC, false);
+-
+-	return ret;
++	return vcodec_power_v3(core, VIDC_SESSION_TYPE_DEC, core->vcodec0_clks, on);
+ }
+ 
+ static int venc_get_v3(struct device *dev)
+@@ -523,18 +551,8 @@
+ static int venc_power_v3(struct device *dev, int on)
+ {
+ 	struct venus_core *core = dev_get_drvdata(dev);
+-	int ret = 0;
+-
+-	vcodec_control_v3(core, VIDC_SESSION_TYPE_ENC, true);
+ 
+-	if (on == POWER_ON)
+-		ret = vcodec_clks_enable(core, core->vcodec1_clks);
+-	else
+-		vcodec_clks_disable(core, core->vcodec1_clks);
+-
+-	vcodec_control_v3(core, VIDC_SESSION_TYPE_ENC, false);
+-
+-	return ret;
++	return vcodec_power_v3(core, VIDC_SESSION_TYPE_ENC, core->vcodec1_clks, on);
+ }
+ 
+ static const struct venus_pm_ops pm_ops_v3 = {
+--- a/drivers/media/platform/qcom/venus/vdec.c
++++ b/drivers/media/platform/qcom/venus/vdec.c
+@@ -250,9 +250,17 @@
+ {
+ 	int ret;
+ 
++	/*
++	 * ffmpeg asks before the event and drops the data that it cannot queue
++	 * when there is no answer yet. Beside other sessions the firmware may
++	 * need a few frame times to find the resolution.
++	 */
+ 	if (inst->subscriptions & V4L2_EVENT_SOURCE_CHANGE &&
+ 	    inst->codec_state == VENUS_DEC_STATE_INIT &&
+-	    !inst->reconfig)
++	    !inst->reconfig &&
++	    (!inst->streamon_out ||
++	     !wait_event_timeout(inst->reconf_wait, inst->reconfig,
++				 msecs_to_jiffies(1000))))
+ 		return -EINVAL;
+ 
+ 	if (inst->subscriptions & V4L2_EVENT_SOURCE_CHANGE)
+@@ -574,7 +582,8 @@
+ 		 * avoids misapplying this quirk and breaking VP9 decode on SC7280.
+ 		 */
+ 
+-		if (IS_IRIS2(inst->core) && is_fw_rev_or_older(inst->core, 1, 0, 87))
++		if ((IS_IRIS2(inst->core) && is_fw_rev_or_older(inst->core, 1, 0, 87)) ||
++		    (IS_V3(inst->core) && inst->core->res->vcodec_num == 1))
+ 			fdata.device_addr = 0;
+ 		else
+ 			fdata.device_addr = 0xdeadb000;
+@@ -1282,6 +1291,7 @@
+ static void vdec_stop_streaming(struct vb2_queue *q)
+ {
+ 	struct venus_inst *inst = vb2_get_drv_priv(q);
++	struct venus_buffer *buf;
+ 	int ret = -EINVAL;
+ 
+ 	vdec_pm_get_put(inst);
+@@ -1295,6 +1305,12 @@
+ 
+ 	venus_helper_buffers_done(inst, q->type, VB2_BUF_STATE_ERROR);
+ 
++	if (q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
++		clear_bit(0, &inst->eos_pending);
++		list_for_each_entry(buf, &inst->registeredbufs, reg_list)
++			buf->fw_owned = false;
++	}
++
+ 	inst->session_error = 0;
+ 
+ 	if (ret)
+@@ -1371,6 +1387,36 @@
+ 		vdec_session_release(inst);
+ }
+ 
++/* Hand out the end of the stream with any queued buffer */
++static void vdec_finish_drain(struct venus_inst *inst)
++{
++	static const struct v4l2_event eos = { .type = V4L2_EVENT_EOS };
++	struct vb2_v4l2_buffer *vbuf;
++
++	vbuf = v4l2_m2m_dst_buf_remove(inst->m2m_ctx);
++	if (!vbuf)
++		return;
++
++	if (!test_and_clear_bit(0, &inst->eos_pending)) {
++		v4l2_m2m_buf_queue(inst->m2m_ctx, vbuf);
++		return;
++	}
++
++	to_venus_buffer(vbuf)->fw_owned = true;
++	vbuf->flags = V4L2_BUF_FLAG_LAST;
++	vbuf->field = V4L2_FIELD_NONE;
++	vbuf->sequence = inst->sequence_cap++;
++	vb2_set_plane_payload(&vbuf->vb2_buf, 0, 0);
++
++	if (inst->codec_state == VENUS_DEC_STATE_DRAIN) {
++		inst->drain_active = false;
++		inst->codec_state = VENUS_DEC_STATE_STOPPED;
++	}
++
++	v4l2_event_queue_fh(&inst->fh, &eos);
++	v4l2_m2m_buf_done(vbuf, VB2_BUF_STATE_DONE);
++}
++
+ static void vdec_vb2_buf_queue(struct vb2_buffer *vb)
+ {
+ 	struct venus_inst *inst = vb2_get_drv_priv(vb->vb2_queue);
+@@ -1395,6 +1441,9 @@
+ 	}
+ 
+ 	venus_helper_vb2_buf_queue(vb);
++	if (V4L2_TYPE_IS_CAPTURE(vb->vb2_queue->type) &&
++	    test_bit(0, &inst->eos_pending))
++		vdec_finish_drain(inst);
+ 	mutex_unlock(&inst->lock);
+ }
+ 
+@@ -1424,6 +1473,12 @@
+ 	else
+ 		type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+ 
++	if (type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE && tag == VENUS_NO_BUFFER_TAG) {
++		set_bit(0, &inst->eos_pending);
++		vdec_finish_drain(inst);
++		return;
++	}
++
+ 	vbuf = venus_helper_find_buf(inst, type, tag);
+ 	if (!vbuf) {
+ 		venus_helper_change_dpb_owner(inst, vbuf, type, buf_type, tag);
+--- a/drivers/media/platform/qcom/venus/venc.c
++++ b/drivers/media/platform/qcom/venus/venc.c
+@@ -548,7 +548,9 @@
+ 
+ 		fdata.buffer_type = HFI_BUFFER_INPUT;
+ 		fdata.flags |= HFI_BUFFERFLAG_EOS;
+-		fdata.device_addr = 0xdeadb000;
++		/* The firmware of the SDM660 refuses the placeholder address */
++		fdata.device_addr = inst->core->res->vcodec_num == 1 && IS_V3(inst->core) ?
++				    0 : 0xdeadb000;
+ 
+ 		ret = hfi_session_process_buf(inst, &fdata);
+ 
+--- a/drivers/media/platform/qcom/venus/venc_ctrls.c
++++ b/drivers/media/platform/qcom/venus/venc_ctrls.c
+@@ -502,6 +502,9 @@
+ 	v4l2_ctrl_new_std_menu(&inst->ctrl_handler, &venc_ctrl_ops,
+ 		V4L2_CID_MPEG_VIDEO_HEADER_MODE,
+ 		V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME,
++		/* The firmware of the SDM660 never sends separate headers */
++		IS_V3(inst->core) && inst->core->res->vcodec_num == 1 ?
++		~(1 << V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME) :
+ 		~((1 << V4L2_MPEG_VIDEO_HEADER_MODE_SEPARATE) |
+ 		(1 << V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME)),
+ 		V4L2_MPEG_VIDEO_HEADER_MODE_JOINED_WITH_1ST_FRAME);

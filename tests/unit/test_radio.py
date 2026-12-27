@@ -2,7 +2,7 @@
 import os
 import struct
 
-from phonectl import bluetooth, offline, wifi
+from phonectl import bluetooth, offline, state, wifi
 
 
 def test_factory_address():
@@ -20,19 +20,54 @@ def test_derived_addresses_are_stable_local_and_different():
     assert all(x[0] & 3 == 2 and len(x) == 6 for x in (a, b))
 
 
-def test_firmware_in_both_layouts(tmp_path):
-    for sub in ("image", "image/qca6490"):
-        src = tmp_path / sub.replace("/", "-")
-        d = src / sub
-        os.makedirs(d)
-        for n in wifi.FILES.values():
-            (d / n).write_bytes(n.encode())
-        dest = str(tmp_path / "fw")
-        assert not wifi.collect(str(src), dest)         # the board file is missing
-        (d / wifi.BDF).write_bytes(b"\x7fELFboard")
-        assert wifi.collect(str(src), dest)
-        assert (tmp_path / "fw" / "amss.bin").read_bytes() == b"amss20.bin"
-        assert b"ELFboard" in (tmp_path / "fw" / "board-2.bin").read_bytes()
+def test_factory_bluetooth_address(tmp_path, monkeypatch):
+    raw = bytes.fromhex("010106" "ccbbaa9602fc")
+    assert wifi.factory_bluetooth_address(raw) == bytes.fromhex("fc0296aabbcc")
+    for bad in (None, b"", raw[:8], b"\2" + raw[1:], raw[:3] + bytes(6), raw[:3] + b"\xff" * 6):
+        assert wifi.factory_bluetooth_address(bad) is None
+    monkeypatch.setattr(state, "VAR", str(tmp_path))
+    assert bluetooth.factory() is None
+    state.put(state.VAR, "bluetooth.json", {"address": "fc0296aabbcc"})
+    assert bluetooth.factory() == bytes.fromhex("fc0296aabbcc")
+
+
+def test_firmware_from_the_modem_partition(tmp_path):
+    d = tmp_path / "modem" / "image"
+    os.makedirs(d / "modem_pr" / "mcfg")
+    names = ("mba.mbn", "modem.mdt", "modem.b00", "modem.b28", "wlanmdsp.mbn", "venus.mdt", "modemr.jsn",
+             "modem_pr/mcfg/x.mbn", "widevine.mdt", "adsp.mdt")
+    for n in names:
+        (d / n).write_bytes(n.encode())
+    dest, board = str(tmp_path / "fw" / "jasmine"), str(tmp_path / "fw" / "ath10k")
+    assert not wifi.collect(str(tmp_path / "modem"), dest, board) and not os.path.exists(dest)   # no board data
+    for n in ("bin", "b04", "102", "b0a", "txt"):
+        (d / ("bdwlan." + n)).write_bytes(b"board " + n.encode())
+    for _ in range(2):                                  # also over an earlier copy
+        assert wifi.collect(str(tmp_path / "modem"), dest, board)
+    assert set(os.listdir(dest)) == {n.split("/")[0] for n in names[:8]}
+    assert (tmp_path / "fw/jasmine/modem_pr/mcfg/x.mbn").read_bytes() == b"modem_pr/mcfg/x.mbn"
+    data = (tmp_path / "fw/ath10k/board-2.bin").read_bytes()
+    assert wifi.boards(str(d)).keys() == {0x04, 0x0A, 0xFF, 0x102}
+    for i, n in ((4, b"b04"), (10, b"b0a"), (255, b"bin"), (258, b"102")):
+        assert data.index(b"qmi-board-id=%x" % i) < data.index(b"board " + n)
+
+
+def test_wifi_features():
+    assert wifi.features() == bytes.fromhex("5143412d41544831304b0077" "02000000" "03000000" "40011d77"
+                                            "05000000" "04000000" "04000000" "06000000" "04000000" "03000000")
+
+
+def test_firmware_of_the_gpu_and_bluetooth(tmp_path):
+    for n in ("vendor/firmware/a512_zap.mdt", "vendor/firmware/a512_zap.b02", "vendor/firmware/a508_zap.mdt",
+              "bt/image/crbtfw21.tlv"):
+        (tmp_path / n).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / n).write_bytes(b"x")
+    (tmp_path / "fw").mkdir()
+    assert wifi.collect_gpu(str(tmp_path / "vendor"), str(tmp_path / "fw"))
+    assert set(os.listdir(tmp_path / "fw")) == {"a512_zap.mdt", "a512_zap.b02"}
+    assert not wifi.collect_bluetooth(str(tmp_path / "bt"), str(tmp_path / "qca"))
+    (tmp_path / "bt/image/crnv21.bin").write_bytes(b"x")
+    assert wifi.collect_bluetooth(str(tmp_path / "bt"), str(tmp_path / "qca"))
 
 
 def test_bluetooth_messages():

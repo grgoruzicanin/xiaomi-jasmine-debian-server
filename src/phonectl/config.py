@@ -15,9 +15,9 @@ CONF = os.environ.get("PHONECTL_CONF", "/etc/phonectl/phonectl.conf")
 SPEC = {
     "battery.charge_start": (50, 15, 95),
     "battery.charge_stop": (70, 20, 100),
-    "battery.charge_current_ma": (500, 100, 3000),
+    "battery.charge_current_ma": (500, 100, 1950),
     "battery.charge_max_temp": (40.0, 20.0, 45.0),
-    "battery.input_limit_max_ma": (3000, 500, 3000),
+    "battery.input_limit_max_ma": (2000, 500, 3000),
     "battery.firmware_backstop": (True,),
     "power.shutdown_delay": (60, 0, 86400),
     "power.emergency_level": (10, 3, 50),

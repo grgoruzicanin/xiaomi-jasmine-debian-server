@@ -1,0 +1,188 @@
+power: supply: qcom_smbx: limits for a server that stays plugged in
+
+- constant_charge_current: current into the battery
+- constant_charge_voltage: where the charger stops by itself
+- input voltage and current are also measured while the battery is not charged
+- leave the power role to the Type-C driver, give charger detection time
+
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index b7cc452..17c9f7f 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -379,6 +379,7 @@
+ #define SMB2_FLOAT_VOLTAGE_MIN_UV			3487500
+ #define SMB2_FLOAT_VOLTAGE_MAX_UV			4920000
+ #define SMB2_FLOAT_VOLTAGE_STEP_UV			7500
++#define SMB2_CHARGE_CURRENT_MAX_UA			1950000
+ /* clang-format on */
+ 
+ enum charger_status {
+@@ -412,6 +413,7 @@ struct smb_init_register {
+  * @usb_in_i_chan:	USB_IN current measurement channel
+  * @usb_in_v_chan:	USB_IN voltage measurement channel
+  * @chg_psy:		Charger power supply instance
++ * @float_voltage_max_uv: Charge voltage the battery allows
+  */
+ struct smb_chip {
+ 	struct device *dev;
+@@ -429,6 +431,7 @@ struct smb_chip {
+ 	struct iio_channel *usb_in_v_chan;
+ 
+ 	struct power_supply *chg_psy;
++	int float_voltage_max_uv;
+ };
+ 
+ static enum power_supply_property smb_properties[] = {
+@@ -442,6 +445,8 @@ static enum power_supply_property smb_properties[] = {
+ 	POWER_SUPPLY_PROP_ONLINE,
+ 	POWER_SUPPLY_PROP_USB_TYPE,
+ 	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
++	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
++	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE,
+ };
+ 
+ static int smb_get_prop_usb_online(struct smb_chip *chip, int *val)
+@@ -805,7 +810,7 @@ static void smb_status_change_work(struct work_struct *work)
+ 		rc = regmap_update_bits(chip->regmap, chip->base + CMD_APSD,
+ 					APSD_RERUN_BIT, APSD_RERUN_BIT);
+ 		schedule_delayed_work(&chip->status_change_work,
+-				      msecs_to_jiffies(1000));
++				      msecs_to_jiffies(2000));
+ 		dev_dbg(chip->dev, "get charger type failed, rerun apsd\n");
+ 		return;
+ 	}
+@@ -830,10 +835,13 @@ static void smb_status_change_work(struct work_struct *work)
+ static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
+ 			     int *val)
+ {
+-	int rc, status;
++	int rc, online;
+ 
+-	rc = smb_get_prop_status(chip, &status);
+-	if (rc < 0 || status != POWER_SUPPLY_STATUS_CHARGING) {
++	/* The input feeds the system even while the battery is not charged */
++	rc = smb_get_prop_usb_online(chip, &online);
++	if (rc < 0)
++		return rc;
++	if (!online) {
+ 		*val = 0;
+ 		return 0;
+ 	}
+@@ -874,6 +882,50 @@ static int smb_get_prop_health(struct smb_chip *chip, int *val)
+ 	return 0;
+ }
+ 
++/* Current into the battery only; the system is fed in addition to it */
++static int smb_get_charge_current(struct smb_chip *chip, int *val)
++{
++	unsigned int raw;
++	int rc = regmap_read(chip->regmap, chip->base + FAST_CHARGE_CURRENT_CFG, &raw);
++
++	if (!rc)
++		*val = raw * CURRENT_SCALE_FACTOR;
++	return rc;
++}
++
++static int smb_set_charge_current(struct smb_chip *chip, int ua)
++{
++	if (ua < CURRENT_SCALE_FACTOR || ua > SMB2_CHARGE_CURRENT_MAX_UA)
++		return -EINVAL;
++
++	return regmap_write(chip->regmap, chip->base + FAST_CHARGE_CURRENT_CFG,
++			    ua / CURRENT_SCALE_FACTOR);
++}
++
++/*
++ * The charger itself stops at this voltage, whatever the software does.
++ * It can only be lowered from what the battery allows.
++ */
++static int smb_get_charge_voltage(struct smb_chip *chip, int *val)
++{
++	unsigned int raw;
++	int rc = regmap_read(chip->regmap, chip->base + FLOAT_VOLTAGE_CFG, &raw);
++
++	if (!rc)
++		*val = SMB2_FLOAT_VOLTAGE_MIN_UV + raw * SMB2_FLOAT_VOLTAGE_STEP_UV;
++	return rc;
++}
++
++static int smb_set_charge_voltage(struct smb_chip *chip, int uv)
++{
++	if (!chip->float_voltage_max_uv || uv < SMB2_FLOAT_VOLTAGE_MIN_UV ||
++	    uv > chip->float_voltage_max_uv)
++		return -EINVAL;
++
++	return regmap_write(chip->regmap, chip->base + FLOAT_VOLTAGE_CFG,
++			    (uv - SMB2_FLOAT_VOLTAGE_MIN_UV) / SMB2_FLOAT_VOLTAGE_STEP_UV);
++}
++
+ static int smb_get_property(struct power_supply *psy,
+ 			     enum power_supply_property psp,
+ 			     union power_supply_propval *val)
+@@ -905,6 +957,10 @@ static int smb_get_property(struct power_supply *psy,
+ 		return smb_apsd_get_charger_type(chip, &val->intval);
+ 	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+ 		return smb_get_prop_charge_behaviour(chip, &val->intval);
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		return smb_get_charge_current(chip, &val->intval);
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
++		return smb_get_charge_voltage(chip, &val->intval);
+ 	default:
+ 		dev_err(chip->dev, "invalid property: %d\n", psp);
+ 		return -EINVAL;
+@@ -971,6 +1027,10 @@ static int smb_set_property(struct power_supply *psy,
+ 		return smb_set_current_limit(chip, val->intval);
+ 	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+ 		return smb_set_charge_behaviour(chip, val->intval);
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++		return smb_set_charge_current(chip, val->intval);
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
++		return smb_set_charge_voltage(chip, val->intval);
+ 	default:
+ 		dev_err(chip->dev, "No setter for property: %d\n", psp);
+ 		return -EINVAL;
+@@ -984,6 +1044,8 @@ static int smb_property_is_writable(struct power_supply *psy,
+ 	case POWER_SUPPLY_PROP_STATUS:
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE:
+ 		return 1;
+ 	default:
+ 		return 0;
+@@ -1175,9 +1237,18 @@ static const struct smb_init_register smb_init_seq[] = {
+ 
+ static int smb_init_hw(struct smb_chip *chip)
+ {
++	struct device_node *typec;
++	bool has_typec;
+ 	int rc, i;
+ 
++	typec = of_find_compatible_node(NULL, NULL, "qcom,pm660-typec");
++	has_typec = typec && of_device_is_available(typec);
++	of_node_put(typec);
++
+ 	for (i = 0; i < ARRAY_SIZE(smb_init_seq); i++) {
++		/* The power role belongs to the Type-C driver if there is one */
++		if (has_typec && smb_init_seq[i].addr == TYPE_C_INTRPT_ENB_SOFTWARE_CTRL)
++			continue;
+ 		dev_dbg(chip->dev, "%d: Writing 0x%02x to 0x%02x\n", i,
+ 			smb_init_seq[i].val, smb_init_seq[i].addr);
+ 		rc = regmap_update_bits(chip->regmap,
+@@ -1355,6 +1426,7 @@ static int smb_probe(struct platform_device *pdev)
+ 				FLOAT_VOLTAGE_SETTING_MASK, float_voltage_sel);
+ 	if (rc < 0)
+ 		return dev_err_probe(chip->dev, rc, "Couldn't set vbat max\n");
++	chip->float_voltage_max_uv = float_voltage_uv;
+ 
+ skip_float_voltage:
+ 	rc = smb_init_irq(chip, &irq, "bat-ov", smb_handle_batt_overvoltage);
+@@ -1408,7 +1480,7 @@ static int smb_probe(struct platform_device *pdev)
+ 	 * reporting.
+ 	 */
+ 	rc = regmap_write(chip->regmap, chip->base + FAST_CHARGE_CURRENT_CFG,
+-			  1950000 / CURRENT_SCALE_FACTOR);
++			  SMB2_CHARGE_CURRENT_MAX_UA / CURRENT_SCALE_FACTOR);
+ 	if (rc < 0)
+ 		return dev_err_probe(chip->dev, rc,
+ 				     "Couldn't write fast charge current cfg");

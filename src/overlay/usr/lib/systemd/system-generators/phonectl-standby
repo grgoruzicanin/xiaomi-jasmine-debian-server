@@ -2,14 +2,8 @@
 # When the phone is off and external power appears, the bootloader starts the
 # kernel. After a deliberate shutdown that must not start the server: see
 # phonectl/standby.py. $2 is the directory for early units.
-#
-# Bits of the start reason: 01 restart, 10 and 20 external power, 80 power button
 cmdline=${PHONECTL_CMDLINE:-/proc/cmdline}
-why=$(tr ' ' '\n' <"$cmdline" | sed -n 's/^bootinfo\.pureason=0x\([0-9a-fA-F]\{1,8\}\)$/\1/p' | tail -n1)
-if ! grep -q 'androidboot\.mode=charger' "$cmdline"; then
-	[ -n "$why" ] || exit 0
-	[ $((0x$why & 0x30)) -ne 0 ] && [ $((0x$why & 0x81)) -eq 0 ] || exit 0
-fi
+grep -qE '(^| )androidboot\.mode=charger( |$)' "$cmdline" || exit 0
 [ "$1" != --check ] || { echo external power; exit 0; }
 reason=$(/usr/bin/python3 -m phonectl.standby --wanted 2>/dev/null) || exit 0
 [ -n "$reason" ] || exit 0

@@ -33,9 +33,9 @@ def test_secrets_are_removed(secret, line):
 
 
 @pytest.mark.parametrize("line", [
-    "[   12.345678] ath11k_pci 0000:01:00.0: chip_id 0x12", "192.168.8.104/24 via 10.0.0.1", "23:59:58 power lost",
+    "[   12.345678] ath10k_snoc 18800000.wifi: chip_id 0x12", "192.168.8.104/24 via 10.0.0.1", "23:59:58 power lost",
     "kernel 7.3.11-phonectl-server", "limit 500000 uA, 3921000 uV", "Battery 62 %, 41 C", "usb 1-1: new high-speed",
-    "pinctrl-sm8450 f100000.pinctrl: ok", "phonectl-powerd: battery: hold (was charge)"])
+    "pinctrl-sdm660 3100000.pinctrl: ok", "phonectl-powerd: battery: hold (was charge)"])
 def test_useful_text_stays(line):
     assert R(line) == line
 
@@ -76,7 +76,7 @@ def test_crash_record_byte_boundary(tmp_path, prefix, start, keep_start):
 
 
 @pytest.mark.parametrize("role, controllers, result", [
-    ("host [device]", ["/sys/class/udc/a600000.usb"], True), ("host [device]", [], False),
-    ("[host] device", [], None), (None, ["/sys/class/udc/a600000.usb"], True), (None, [], False)])
+    ("host [device]", ["/sys/class/udc/a800000.usb"], True), ("host [device]", [], False),
+    ("[host] device", [], None), (None, ["/sys/class/udc/a800000.usb"], True), (None, [], False)])
 def test_usb_device_mode_is_not_checked_on_a_dock(role, controllers, result):
     assert diag.usb_device_mode(controllers, {"port0.data_role": role} if role else {}) is result

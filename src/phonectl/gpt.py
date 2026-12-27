@@ -2,7 +2,7 @@
 
 This changes eight attribute bits of two entries and nothing else. It never
 touches partition types or the active flag: a slot switch on this phone also
-swaps the types of about 30 firmware partitions and the UFS boot LUN, and a
+swaps the types of all firmware partitions, and a
 half-done switch leaves a phone that only reaches fastboot. Switching is left
 to the bootloader.
 """
@@ -126,7 +126,7 @@ class Table:
 
 
 def boot_disk():
-    """The whole disk that holds boot_a, e.g. /dev/sde."""
+    """The whole disk that holds boot_a, e.g. /dev/mmcblk0."""
     part = os.path.realpath("/dev/disk/by-partlabel/boot_a")
     name = os.path.basename(part)
     parent = os.path.basename(os.path.dirname(os.path.realpath("/sys/class/block/" + name)))

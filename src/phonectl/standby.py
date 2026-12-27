@@ -23,14 +23,12 @@ def log(msg):
 
 
 def cores(online):
-    """All but the first two cores; returns nothing, errors do not matter here."""
-    for p in hw.paths("/sys/devices/system/cpu/cpu[0-9]*/online"):
-        n = int(p.split("/cpu")[-1].split("/")[0])
-        if n >= 2:
-            try:
-                hw.write(p, 1 if online else 0)
-            except OSError:
-                pass
+    """All but two slow ones; errors do not matter here."""
+    for p in hw.cores_by_speed()[:-1]:
+        try:
+            hw.write(p, 1 if online else 0)
+        except OSError:
+            pass
 
 
 def leave():

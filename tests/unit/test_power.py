@@ -3,7 +3,7 @@ import random
 import pytest
 from phonectl.config import Config
 from phonectl.power import (BATTERY, CHARGE, FIRMWARE, HOLD, UNKNOWN, ChargeControl, PowerGuard, ThermalGuard,
-                         cool_enough)
+                            charge_voltage, cool_enough)
 from simphone import Phone, simulate
 
 
@@ -15,10 +15,8 @@ def cfg(tmp_path):
 def test_charges_slowly_from_start_to_stop_then_holds(cfg):
     ph, c = Phone(soc=48), ChargeControl(cfg)
     log = simulate(ph, c, 6)
-    settled = [ma for t, _, ma, m in log if m == CHARGE and t > 120]
-    assert settled and 380 < sum(settled) / len(settled) < 620
-    assert max(settled) < 750
-    assert c.mode == HOLD and 69 <= ph.soc <= 71.5
+    assert {ma for _, _, ma, m in log if m == CHARGE} == {500}
+    assert c.mode == HOLD and 69 <= ph.soc <= 71
     peak = next(t for t, soc, _, _ in log if soc >= 70)
     assert all(m == HOLD for t, _, _, m in log if t > peak + 60)
 
@@ -27,84 +25,79 @@ def test_between_thresholds_neither_charges_nor_drains(cfg):
     for soc in (52, 60, 69):
         ph, c = Phone(soc=soc), ChargeControl(cfg)
         log = simulate(ph, c, 24)
-        assert abs(ph.soc - soc) < 2.5, soc
-        assert {m for *_, m in log} == {HOLD}
+        assert ph.soc == soc and {m for *_, m in log} == {HOLD}
 
 
 def test_never_deliberately_discharges_a_full_battery(cfg):
     ph, c = Phone(soc=99), ChargeControl(cfg)
     log = simulate(ph, c, 24)
-    assert ph.soc > 96
-    late = [ma for t, _, ma, _ in log if t > 300]
-    assert sum(late) / len(late) > -15
+    assert ph.soc == 99 and all(ma == 0 for _, _, ma, _ in log)
 
 
-def test_hold_survives_sensor_offset_and_changing_load(cfg):
+def test_battery_only_helps_out_during_peaks(cfg):
     rnd = random.Random(1)
-    ph, c = Phone(soc=60, offset_ma=5), ChargeControl(cfg)
+    ph, c = Phone(soc=60), ChargeControl(cfg)
 
     def load(p, t):
         if int(t) % 300 == 0:
-            p.load_mw = rnd.choice([900, 1500, 3000, 6000, 9000])
-    simulate(ph, c, 24, each=load)
-    assert 50 <= ph.soc <= 70
-
-
-def test_system_gets_more_input_when_load_rises(cfg):
-    ph, c = Phone(soc=60, load_mw=1000), ChargeControl(cfg)
-    simulate(ph, c, 0.2, dt=2)
-    ph.load_mw = 12000
-    log = simulate(ph, c, 0.05, dt=2)
-    assert log[0][2] < -2000                    # battery bridges the jump
-    assert abs(log[-1][2]) < 200                # input took over within minutes
-    first_ok = next(t for t, _, ma, _ in log if ma > -200)
-    assert first_ok <= 30
-
-
-def test_weak_supply_does_not_wind_up(cfg):
-    ph, c = Phone(soc=60, load_mw=4000, adapter_mw=2500, vin=5000), ChargeControl(cfg)
-    simulate(ph, c, 0.5, dt=2)
-    ph.load_mw = 500
-    log = simulate(ph, c, 0.05, dt=2)
-    assert abs(log[-1][2]) < 150
+            p.load_mw = rnd.choice([900, 1500, 3000, 5000, 9000])
+    simulate(ph, c, 48, each=load)
+    assert 49 <= ph.soc <= 71                   # recharged at the lower threshold
 
 
 def test_heat_and_cold_pause_charging(cfg):
-    ph, c = Phone(soc=45), ChargeControl(cfg)
-    simulate(ph, c, 0.1)
-    assert c.mode == CHARGE
-    for temp in (41.0, 0.5):
-        ph.temp = temp
+    for soc in (45, 11):
+        ph, c = Phone(soc=soc), ChargeControl(cfg)
+        simulate(ph, c, 0.1)
+        assert c.mode in (CHARGE, FIRMWARE)
+        for temp in (41.0, 0.5):
+            ph.temp = temp
+            simulate(ph, c, 0.02)
+            assert c.mode == HOLD and ph.charge == 0
+        ph.temp = 30.0
         simulate(ph, c, 0.02)
-        assert c.mode == HOLD
-    ph.temp = 30.0
-    simulate(ph, c, 0.02)
-    assert c.mode == CHARGE                     # resumes below the upper threshold
+        assert c.mode in (CHARGE, FIRMWARE)     # resumes below the upper threshold
 
 
-def test_nearly_empty_leaves_charging_to_the_firmware(cfg):
+def test_nearly_empty_charges_faster(cfg):
     ph, c = Phone(soc=11), ChargeControl(cfg)
-    assert c.step(ph.reading(), 1) == 0 and c.mode == FIRMWARE
+    assert c.step(ph.reading()) == 1000 and c.mode == FIRMWARE
     simulate(ph, c, 0.3)
-    assert ph.soc > 13 and c.mode == CHARGE
+    assert ph.soc > 13 and c.mode == CHARGE and ph.charge == 500
 
 
 def test_unplugged_and_unknown_do_not_touch_the_charger(cfg):
     ph, c = Phone(), ChargeControl(cfg)
     ph.external = False
-    assert c.step(ph.reading(), 1) is None and c.mode == BATTERY
+    assert c.step(ph.reading()) is None and c.mode == BATTERY
     r = ph.reading()
     r["external"] = None
-    assert c.step(r, 1) is None and c.mode == UNKNOWN
+    assert c.step(r) is None and c.mode == UNKNOWN
 
 
-def test_limit_is_repeated_after_refresh(cfg):
+def test_request_is_sent_once_and_repeated_after_refresh_and_reconnect(cfg):
     ph, c = Phone(), ChargeControl(cfg)
-    simulate(ph, c, 0.1)
-    last = c.sent
+    assert [c.step(ph.reading()) for _ in range(3)] == [0, None, None]
     c.refresh()
-    ph.run(4)
-    assert c.step(ph.reading(), 4) == pytest.approx(last, abs=50)
+    assert c.step(ph.reading()) == 0
+    ph.external = False
+    c.step(ph.reading())
+    ph.external = True
+    assert c.step(ph.reading()) == 0
+
+
+def test_current_is_a_step_the_charger_knows(cfg):
+    cfg["battery.charge_current_ma"] = 510
+    assert ChargeControl(cfg).step(Phone(soc=40).reading()) == 500
+
+
+def test_voltage_backstop(cfg):
+    assert charge_voltage(cfg) == 4150
+    cfg["battery.charge_stop"] = 81
+    assert charge_voltage(cfg) == 4400
+    cfg["battery.charge_stop"] = 70
+    cfg["battery.firmware_backstop"] = False
+    assert charge_voltage(cfg) == 4400
 
 
 def reading(**kw):

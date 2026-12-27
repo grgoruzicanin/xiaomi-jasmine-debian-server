@@ -1,0 +1,21 @@
+The SDM660 hardware watchdog (address and interrupt from Xiaomi's kernel source).
+
+diff --git a/arch/arm64/boot/dts/qcom/sdm630.dtsi b/arch/arm64/boot/dts/qcom/sdm630.dtsi
+index fb31e3a..7faf647 100644
+--- a/arch/arm64/boot/dts/qcom/sdm630.dtsi
++++ b/arch/arm64/boot/dts/qcom/sdm630.dtsi
+@@ -2546,6 +2546,14 @@ apcs_glb: mailbox@17911000 {
+ 			#mbox-cells = <1>;
+ 		};
+ 
++		watchdog@17817000 {
++			compatible = "qcom,apss-wdt-sdm660", "qcom,kpss-wdt";
++			reg = <0x17817000 0x1000>;
++			clocks = <&sleep_clk>;
++			interrupts = <GIC_SPI 3 IRQ_TYPE_EDGE_RISING>;
++			timeout-sec = <30>;
++		};
++
+ 		timer@17920000 {
+ 			#address-cells = <1>;
+ 			#size-cells = <1>;

@@ -16,14 +16,14 @@ read -r compatible soc_id soc </usr/lib/phonectl/device
 v_device() { tr '\0' '\n' </proc/device-tree/compatible | grep -Fx "$compatible"; }
 v_soc() { [ "$(cat /sys/devices/soc0/soc_id)" = "$soc_id" ] && echo "$soc, revision $(cat /sys/devices/soc0/revision)"; }
 v_cpu() { n=$(grep -c ^processor /proc/cpuinfo); echo "$n cores"; [ "$n" = 8 ]; }
-v_ram() { m=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo); echo "$m MiB"; [ "$m" -gt 5000 ]; }
+v_ram() { m=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo); echo "$m MiB"; [ "$m" -gt 3300 ]; }
 v_storage() {
 	s=$(cat /sys/class/block/"$(basename "$(readlink -f /dev/disk/by-partlabel/userdata)")"/size) || return 1
 	echo "userdata $((s / 2097152)) GiB"
 	dd if=/dev/disk/by-partlabel/userdata of=/dev/null bs=1M count=64 2>/dev/null
 }
 v_partitions() {
-	for p in boot_a boot_b vendor_boot_a vendor_boot_b dtbo_a dtbo_b vbmeta_a vbmeta_b userdata persist modem_a modem_b; do
+	for p in boot_a boot_b vbmeta_a vbmeta_b userdata persist modem_a modem_b vendor_a vendor_b bluetooth_a bluetooth_b; do
 		[ -b "$(readlink -f /dev/disk/by-partlabel/$p)" ] || { echo "$p is missing"; return 1; }
 	done
 	echo "all present"
@@ -32,8 +32,8 @@ v_display() { cat /sys/class/graphics/fb0/virtual_size && ls /sys/class/backligh
 v_buttons() {
 	n=$(cat /sys/class/input/event*/device/name | tr '\n' ' ')
 	echo "$n"
-	case "$n" in *pmic_pwrkey*) ;; *) return 1 ;; esac
-	case "$n" in *pmic_resin*) ;; *) return 1 ;; esac
+	case "$n" in *pm8941_pwrkey*) ;; *) return 1 ;; esac
+	case "$n" in *pm8941_resin*) ;; *) return 1 ;; esac
 	case "$n" in *gpio-keys*) ;; *) return 1 ;; esac
 }
 v_usb() { ls /sys/class/udc; }
@@ -41,7 +41,7 @@ v_thermal() {
 	n=0
 	for z in /sys/class/thermal/thermal_zone*; do [ -r "$z/temp" ] && n=$((n + 1)); done
 	echo "$n sensors"
-	[ $n -gt 10 ]
+	[ $n -ge 10 ]
 }
 v_watchdog() { cat /sys/class/watchdog/watchdog0/identity; }
 
