@@ -38,7 +38,7 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Wi-Fi | Phone: 5 GHz, about 270 Mbit/s through SSH |
 | Mobile data | Phone: Telemach (Croatia) SIM without PIN, 4G, about 15 Mbit/s |
 | Wi-Fi fails, mobile data takes over, and back | Phone: 0 of 64 pings lost |
-| Ethernet fails, Wi-Fi takes over, and back | Phone: 0 of 90 pings lost |
+| Ethernet fails, Wi-Fi takes over, and back | Phone: 0 of 136 pings lost with the adapter switched off and on in software. Cable pulled: changes over and back, less than 1 s interruption with `ignore_routes_with_linkdown`, set by hand for the test |
 | USB-C dock with its power supply | Phone: a powered Dell WD19TB supplied it while a flash drive and an Ethernet adapter were in use; everything back 6 s after reconnecting |
 | Restart with the dock connected | Phone: Ethernet adapter and flash drive work again without replugging. Needs kernel 7.3.11-5 |
 | Restart on a computer's USB port | Phone |
