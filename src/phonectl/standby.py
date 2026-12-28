@@ -23,8 +23,11 @@ def log(msg):
 
 
 def cores(online):
-    """All but two slow ones; errors do not matter here."""
-    for p in hw.cores_by_speed()[:-1]:
+    """Off: all but two slow ones. On: all, because the order is a different one by
+    then: the kernel does not tell the speed of cores that are off. Errors do not
+    matter here."""
+    found = hw.cores_by_speed()
+    for p in found if online else found[:-1]:
         try:
             hw.write(p, 1 if online else 0)
         except OSError:

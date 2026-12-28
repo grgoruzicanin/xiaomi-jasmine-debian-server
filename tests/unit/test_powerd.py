@@ -355,6 +355,9 @@ def test_throttling_without_clock_control(phone, tmp_path):
     assert running() == list(range(8))
     standby.cores(False)
     assert running() == [0, 4]
+    for p in hw.paths("/sys/devices/system/cpu/cpu[0-9]*/online"):
+        if hw.read_int(p) == 0:     # the kernel removes it together with the core
+            os.unlink(hw.ROOT + p.replace("/online", "/cpu_capacity"))
     standby.cores(True)
     assert running() == list(range(8))
 
