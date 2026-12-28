@@ -204,6 +204,19 @@ def test_ssh_arguments_cannot_be_injected():
             core.ssh_command(host, user)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="runs on the phone")
+def test_interrupted_upload_leaves_nothing_behind(tmp_path):
+    folder = tmp_path / ".cache" / "phonectl"
+
+    def upload(data, size):
+        r = subprocess.run(["sh", "-c", core.upload_command(size)], input=data, cwd=tmp_path, capture_output=True, check=False)
+        return r.returncode, {p.name: p.read_bytes() for p in folder.iterdir()}
+    assert upload(b"x" * 100, 100) == (0, {"release.zip": b"x" * 100})
+    assert upload(b"y" * 60, 100) == (1, {})
+    (folder / "upload.1").write_bytes(b"left over from a power cut")
+    assert upload(b"z" * 100, 100) == (0, {"release.zip": b"z" * 100})
+
+
 def test_ssh_password_login():
     """One password for all connections; it is given to ssh, never written."""
     secret = "p%ä !&\"x"

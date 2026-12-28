@@ -318,6 +318,13 @@ def reinstall_ssh(host, user, password, bundle, settings, log, progress=lambda x
         return _reinstall_ssh(host, user, password, bundle, settings, log, progress, env)
 
 
+def upload_command(size):
+    """Runs on the phone, which also has to clean up when the connection is lost:
+    only a complete upload gets its final name."""
+    return ("umask 077; mkdir -p .cache/phonectl && cd .cache/phonectl && rm -f release.zip upload.* && "
+            f'f=upload.$$ && cat > $f; [ "$(stat -c %s $f)" = {size} ] && mv $f release.zip || {{ rm -f $f; exit 1; }}')
+
+
 def _reinstall_ssh(host, user, password, bundle, settings, log, progress, env):
     ssh = ssh_command(host, user, bool(password))
 
@@ -337,8 +344,7 @@ def _reinstall_ssh(host, user, password, bundle, settings, log, progress, env):
     size = os.path.getsize(bundle.path)
     h = hashlib.sha256()
     log(f"uploading {size >> 20} MiB")
-    p = subprocess.Popen([*ssh, "umask 077; mkdir -p .cache/phonectl && cat > .cache/phonectl/release.zip"],
-                         stdin=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    p = subprocess.Popen([*ssh, upload_command(size)], stdin=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
     done = 0
     try:
         with open(bundle.path, "rb") as f:
@@ -351,7 +357,7 @@ def _reinstall_ssh(host, user, password, bundle, settings, log, progress, env):
     except OSError:
         pass
     if p.wait():
-        raise InstallError("upload failed: " + p.stderr.read().decode("utf-8", "replace").strip())
+        raise InstallError("upload failed: " + (p.stderr.read().decode("utf-8", "replace").strip() or "connection lost"))
     if remote("sha256sum < .cache/phonectl/release.zip").split()[0] != h.hexdigest():
         raise InstallError("the upload arrived damaged")
     opt = ""

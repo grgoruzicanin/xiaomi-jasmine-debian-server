@@ -16,7 +16,7 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Login with only a password, no SSH key | Phone: server, remote reinstallation and rescue system; a login without the password is refused |
 | Refusal of other phones, partition layouts, damaged files | Test |
 | Reinstallation over SSH | Phone, from the command line: 33 s plus the restart; `/home` and SSH identity kept |
-| Interrupted upload | Phone: running system unchanged; the partial file stays until the next upload |
+| Interrupted upload | Phone: running system unchanged, partial file removed |
 | Update that does not start | Phone: three starts cut short, previous image restored on the fourth |
 | Kernel that cannot start at all | Phone: the bootloader gave up after five attempts and started the previous version, 70 s in total |
 | Update that starts but whose SSH is broken | Phone: noticed, previous system back after the deadline (default 600 s) |
