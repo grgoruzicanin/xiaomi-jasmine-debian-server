@@ -4,7 +4,7 @@ Version 1.0.0, kernel 7.3.11-1 to 7.3.11-5, tested on 26 to 28 December 2026 on 
 ("jasmine", 4 GB RAM), with a USB charger and with a computer's USB port.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
-an automated test (`tests/`). Open tests are listed under "Not tested".
+an automated test (`tests/`).
 
 ## Works
 
@@ -46,19 +46,13 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Restart on a computer's USB port | Phone |
 | USB Ethernet adapter | Phone: UGREEN ASIX AX88179A on the dock: connected by DHCP, reached the internet, took priority over Wi-Fi; about 210 Mbit/s through SSH |
 | USB drives | Phone: detected (Verbatim flash drive) and mounted on the dock; 200 MB written and read back identical |
-| Bluetooth | Phone: factory address, finds devices |
+| Bluetooth | Phone: factory address, BLE data transfer, tethering after a restart without re-pairing, stereo playback and reception with PulseAudio |
 | Hardware video decoding | Phone: H.264, HEVC and VP9 identical to software. Needs kernel 7.3.11-4 |
 | Hardware video encoding | Phone: H.264 and HEVC in 1080p, also while other video jobs run. Needs kernel 7.3.11-4 |
 | 4K video, resolution changes | Phone: identical to software decoding; resolution changes with GStreamer |
 | Docker | Phone: container with limits, port forwarding, access from the network; removed again |
 | Diagnostics report | Phone: 29 of 29 checks |
 | Start time, memory, storage | Phone: about 15 s to start, about 450 MB in use, about 320 MB/s writing |
-
-## Not tested
-
-| Function | How to test |
-|---|---|
-| Bluetooth data and audio | Pair a device |
 
 ## Does not work
 
