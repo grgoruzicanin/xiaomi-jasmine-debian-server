@@ -14,9 +14,10 @@ CONF = os.environ.get("PHONECTL_CONF", "/etc/phonectl/phonectl.conf")
 #              that is allowed instead of a number,
 #              (default, choices) for words, (default,) for booleans
 SPEC = {
-    "battery.charge_start": (50, 15, 95),
-    "battery.charge_stop": (70, 20, 100),
+    "battery.charge_start": (40, 15, 95),
+    "battery.charge_stop": (55, 20, 100),
     "battery.charge_current_ma": (500, 100, 1950),
+    "battery.charge_min_temp": (10.0, 0.0, 20.0),
     "battery.charge_max_temp": (40.0, 20.0, 45.0),
     "battery.input_limit_max_ma": (2000, 500, 3000),
     "battery.firmware_backstop": (True,),
@@ -24,7 +25,7 @@ SPEC = {
     "power.emergency_level": (10, 3, 50),
     "power.emergency_voltage_mv": (3300, 3000, 3600),
     "power.standby_after_poweroff": (True,),
-    "thermal.battery_throttle": (43.0, 35.0, 50.0),
+    "thermal.battery_throttle": (40.0, 35.0, 50.0),
     "thermal.battery_shutdown": (52.0, 45.0, 58.0),
     "thermal.cpu_throttle": (80.0, 50.0, 95.0),
     "thermal.cpu_shutdown": (102.0, 80.0, 105.0),

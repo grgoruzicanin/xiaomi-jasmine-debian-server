@@ -2,7 +2,7 @@ import random
 
 import pytest
 from phonectl.config import Config
-from phonectl.power import (BATTERY, CHARGE, FIRMWARE, HOLD, UNKNOWN, ChargeControl, PowerGuard, ThermalGuard,
+from phonectl.power import (BATTERY, CHARGE, FIRMWARE, HOLD, SETTLE, UNKNOWN, ChargeControl, PowerGuard, ThermalGuard,
                             charge_voltage, cool_enough)
 from simphone import Phone, simulate
 
@@ -11,6 +11,7 @@ from simphone import Phone, simulate
 def cfg(tmp_path):
     c = Config(str(tmp_path / "none.conf"))
     c["power.shutdown_delay"] = 60
+    c["battery.charge_start"], c["battery.charge_stop"] = 50, 70
     return c
 
 
@@ -50,7 +51,7 @@ def test_battery_only_helps_out_during_peaks(cfg):
 def test_heat_and_cold_pause_charging(cfg):
     for soc in (45, 11):
         ph, c = Phone(soc=soc), ChargeControl(cfg)
-        simulate(ph, c, 0.1)
+        simulate(ph, c, 0.2)
         assert c.mode in (CHARGE, FIRMWARE)
         for temp in (41.0, 0.5):
             ph.temp = temp
@@ -61,9 +62,27 @@ def test_heat_and_cold_pause_charging(cfg):
         assert c.mode in (CHARGE, FIRMWARE)     # resumes below the upper threshold
 
 
+def test_cold_battery_is_only_charged_when_nearly_empty(cfg):
+    for soc, mode in ((45, HOLD), (11, FIRMWARE)):
+        ph, c = Phone(soc=soc), ChargeControl(cfg)
+        ph.temp, c.rested = 9.0, SETTLE
+        simulate(ph, c, 0.005)
+        assert c.mode == mode
+
+
+def test_charging_begins_only_with_a_rested_battery(cfg):
+    ph, c = Phone(soc=45), ChargeControl(cfg)
+    log = simulate(ph, c, 1)
+    assert next(t for t, *_, m in log if m == CHARGE) == pytest.approx(SETTLE, abs=10)
+    ph.external = False
+    c.step(ph.reading(), 1)
+    ph.external = True
+    assert {m for *_, m in simulate(ph, c, 0.1)} == {HOLD}
+
+
 def test_nearly_empty_charges_faster(cfg):
     ph, c = Phone(soc=11), ChargeControl(cfg)
-    assert c.step(ph.reading()) == 1000 and c.mode == FIRMWARE
+    assert c.step(ph.reading(), 1) == 1000 and c.mode == FIRMWARE
     simulate(ph, c, 0.3)
     assert ph.soc > 13 and c.mode == CHARGE and ph.charge == 500
 
@@ -71,30 +90,34 @@ def test_nearly_empty_charges_faster(cfg):
 def test_unplugged_and_unknown_do_not_touch_the_charger(cfg):
     ph, c = Phone(), ChargeControl(cfg)
     ph.external = False
-    assert c.step(ph.reading()) is None and c.mode == BATTERY
+    assert c.step(ph.reading(), 1) is None and c.mode == BATTERY
     r = ph.reading()
     r["external"] = None
-    assert c.step(r) is None and c.mode == UNKNOWN
+    assert c.step(r, 1) is None and c.mode == UNKNOWN
 
 
 def test_request_is_sent_once_and_repeated_after_refresh_and_reconnect(cfg):
     ph, c = Phone(), ChargeControl(cfg)
-    assert [c.step(ph.reading()) for _ in range(3)] == [0, None, None]
+    assert [c.step(ph.reading(), 1) for _ in range(3)] == [0, None, None]
     c.refresh()
-    assert c.step(ph.reading()) == 0
+    assert c.step(ph.reading(), 1) == 0
     ph.external = False
-    c.step(ph.reading())
+    c.step(ph.reading(), 1)
     ph.external = True
-    assert c.step(ph.reading()) == 0
+    assert c.step(ph.reading(), 1) == 0
 
 
 def test_current_is_a_step_the_charger_knows(cfg):
     cfg["battery.charge_current_ma"] = 510
-    assert ChargeControl(cfg).step(Phone(soc=40).reading()) == 500
+    c = ChargeControl(cfg)
+    c.rested = SETTLE
+    assert c.step(Phone(soc=40).reading(), 1) == 500
 
 
 def test_voltage_backstop(cfg):
-    assert charge_voltage(cfg) == 4150
+    for stop, mv in ((55, 4000), (60, 4000), (61, 4150), (80, 4150)):
+        cfg["battery.charge_stop"] = stop
+        assert charge_voltage(cfg) == mv
     cfg["battery.charge_stop"] = 81
     assert charge_voltage(cfg) == 4400
     cfg["battery.charge_stop"] = 70
@@ -240,7 +263,7 @@ def test_restart_after_overheat():
 def test_throttling_settles_near_the_limit(cfg):
     """Full load in a simple model of the phone: chip heats up in seconds, the
     battery in minutes. Once a battery just under its limit kept the CPU slow for ever."""
-    g, cpu, batt, trace = ThermalGuard(cfg), 45.0, 41.0, []
+    g, cpu, batt, trace = ThermalGuard(cfg), 45.0, 38.0, []
     for i in range(3600):               # two hours in steps of 2 s
         g.step({"cpu": cpu, "pmic": 40.0, "battery": batt}, i * 2)
         watts = 1.5 + 8.5 * (1 - 0.85 * g.level) ** 1.5
@@ -249,9 +272,9 @@ def test_throttling_settles_near_the_limit(cfg):
         trace.append((g.level, cpu, batt))
     end = trace[1800:]
     assert max(c for _, c, _ in trace) < 95
-    assert max(b for _, _, b in end) < 45 and max(c for _, c, _ in end) < 84
+    assert max(b for _, _, b in end) < 42 and max(c for _, c, _ in end) < 84
     # it uses what the limits allow, and does not swing between the extremes
-    assert max(b for _, _, b in end) > 42 or max(c for _, c, _ in end) > 78
+    assert max(b for _, _, b in end) > 39 or max(c for _, c, _ in end) > 78
     levels = [x for x, _, _ in end]
     assert max(levels) - min(levels) < 0.35
 
@@ -260,5 +283,5 @@ def test_throttling_ends_when_only_the_battery_is_warm(cfg):
     g = ThermalGuard(cfg)
     g.level = 0.89
     for i in range(300):
-        g.step({"cpu": 60.0, "pmic": 37.0, "battery": 41.0}, i * 2)
+        g.step({"cpu": 60.0, "pmic": 37.0, "battery": 38.0}, i * 2)
     assert g.level == 0

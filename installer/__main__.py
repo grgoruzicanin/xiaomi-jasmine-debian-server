@@ -29,7 +29,7 @@ EXAMPLE = {
     "ssh": {"authorized_keys": ["ssh-ed25519 AAAA... me@computer"], "password_login": False},
     "wifi": {"ssid": "My network", "password": "secret password", "country": "DE", "hidden": False},
     "address": None, "cellular": None,
-    "settings": {"battery.charge_start": 50, "battery.charge_stop": 70, "battery.charge_current_ma": 500,
+    "settings": {"battery.charge_start": 40, "battery.charge_stop": 55, "battery.charge_current_ma": 500,
                  "power.shutdown_delay": 300},
 }
 

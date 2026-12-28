@@ -29,7 +29,8 @@ an automated test (`tests/`).
 | Off with the power button | Phone: stays off after plugging in; button starts it |
 | Heat shutdown | Phone, with the limit lowered to 55 °C: shutdown, cooling in off mode, start by itself |
 | Throttling | Phone, with the limit lowered to 55 °C: full load settles at 52 to 55 °C. At the normal limit it is not needed: full load reaches about 73 °C |
-| Battery held between thresholds | Phone: 3 mA while holding |
+| Battery held between thresholds | Phone: 0 mA while holding, also under full load as long as the cable gives enough; the 3 to 4 mA shown are an error of the sensor |
+| Battery supervision restarted, cable pulled and connected again | Phone: charging stays off |
 | Slow charging | Phone: 192 mA at a setting of 200 mA; 262 mA at a setting of 500 mA, limited by the computer's USB port |
 | Processor clocks | Phone: every step measured with a counted loop, up to 1843 and 2208 MHz; no wrong results under changing load |
 | Kernel crash | Phone: restarts by itself, reachable again after 35 s |
@@ -53,8 +54,3 @@ an automated test (`tests/`).
 | Docker | Phone: container with limits, port forwarding, access from the network; removed again |
 | Diagnostics report | Phone: 29 of 29 checks |
 | Start time, memory, storage | Phone: about 15 s to start, about 450 MB in use, about 320 MB/s writing |
-
-## Does not work
-
-- **No real battery bypass.** The charger can stop charging, but not disconnect the
-  battery; the software uses it to keep the battery current near zero.

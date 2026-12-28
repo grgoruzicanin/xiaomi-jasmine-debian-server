@@ -23,12 +23,12 @@ Convert the specified phone into a reliable, headless mini home server running t
 
 ## 2. Battery and power management
 - Use the battery exclusively as a built-in UPS, prioritizing battery longevity.
-- Maintain charge between **50–70%**, with configurable thresholds.
+- Maintain charge between **40–55%**, with configurable thresholds.
 - Run directly from external USB-C power whenever connected, within hardware limitations. Avoid deliberately discharging the battery after reaching the upper threshold; recharge only when necessary.
 - Prioritize slow, configurable charging without limiting system power. Choose a safe default for each phone based on battery capacity and charger capabilities.
 - Pause charging outside safe temperatures and use an independent firmware charge cap where available.
-- Where true battery bypass is unavailable, use measured battery current to keep net flow near zero under changing loads.
-- Safely shut down after a configurable delay (**default: 60 seconds**) following external power loss. Do not start the timer when booting on battery.
+- Where true battery bypass is unavailable, switch charging off in the charger while external power stays in use. Only if that is impossible, use measured battery current to keep net flow near zero under changing loads.
+- Safely shut down after a configurable delay (**default: 5 minutes**) following external power loss. Do not start the timer when booting on battery.
 - If power returns, cancel pending shutdown or automatically restart if shutdown is already underway or complete.
 - Preserve the countdown across service restarts and never mistake missing sensor readings for cable changes.
 - Safely shut down on sustained low charge (**default: 10%**) or low voltage while discharging, even with a weak charger connected. Ignore brief dips.

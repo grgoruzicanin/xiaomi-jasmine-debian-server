@@ -90,12 +90,14 @@ def r(phone, tmp_path):
 def test_hold_and_backstop(phone, r):
     r.run(60)
     assert r.d.charge.mode == power.HOLD and not r.reasons
-    assert phone.charger("charge_behaviour") == "inhibit-charge" and phone.charger("constant_charge_voltage") == 4150
+    assert phone.charger("charge_behaviour") == "inhibit-charge" and phone.charger("constant_charge_voltage") == 4000
 
 
 def test_charging(phone, r):
-    phone.bat["capacity"] = 45
-    r.run(5)
+    phone.bat["capacity"] = 35
+    r.run(power.SETTLE - 30)
+    assert phone.charger("charge_behaviour") == "inhibit-charge"
+    r.run(60)
     assert phone.charger("charge_behaviour") == "auto" and phone.charger("constant_charge_current") == 500
 
 
@@ -376,7 +378,15 @@ def test_release(phone, r):
     phone.cpu = 95000
     r.run(20)
     r.d.release()
-    assert phone.charger("charge_behaviour") == "auto" and phone.max_freq() == 3000000
+    assert phone.max_freq() == 3000000
+    assert phone.charger("charge_behaviour") == "inhibit-charge"        # a restart does not charge the battery
+
+
+def test_release_keeps_charging_a_nearly_empty_battery(phone, r):
+    phone.bat["capacity"] = 11
+    r.run(10)
+    r.d.release()
+    assert phone.charger("charge_behaviour") == "auto"
 
 
 def test_off_mode_reasons(phone, tmp_path, monkeypatch):

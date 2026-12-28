@@ -9,7 +9,10 @@ more than the USB port gives.
 CHARGE, HOLD, FIRMWARE, BATTERY, UNKNOWN = "charge", "hold", "firmware", "battery", "unknown"
 RECOVERY_MA = 1000              # for a nearly empty battery
 CHARGE_STEP = 25
-FLOAT_MV, BACKSTOP_MV = 4400, 4150
+SETTLE = 600        # s: load pulls the voltage and the estimated charge down, a rested battery recovers
+RECOVERY_MIN_TEMP = 2.0         # C, for a nearly empty battery
+FLOAT_MV = 4400
+BACKSTOPS = (60, 4000), (80, 4150)      # up to this charge_stop: mV, about 10 % above it
 
 
 class ChargeControl:
@@ -20,23 +23,25 @@ class ChargeControl:
         self.cfg = cfg
         self.mode = UNKNOWN
         self.charging = False       # between the thresholds: which way we came
+        self.rested = 0.0           # seconds on external power
         self.sent = None
 
-    def step(self, b):
+    def step(self, b, dt):
         cfg, soc, mv, temp = self.cfg, b["soc"], b["voltage_mv"], b["temp"]
         if b["external"] is None or soc is None:
             return self._enter(UNKNOWN)
         if not b["external"]:
-            self.charging = False
+            self.charging, self.rested = False, 0.0
             return self._enter(BATTERY)
+        self.rested += dt
         hot = temp is not None and temp >= cfg["battery.charge_max_temp"]
-        cold = temp is not None and temp < 2.0
+        cold = temp is not None and temp < cfg["battery.charge_min_temp"]
         # Nearly empty: gain a reserve quickly
         if soc <= cfg["power.emergency_level"] + 2 or (mv and mv < cfg["power.emergency_voltage_mv"] + 150):
             self.charging = True
-            if not hot and not cold:
+            if not hot and (temp is None or temp >= RECOVERY_MIN_TEMP):
                 return self._enter(FIRMWARE, max(RECOVERY_MA, cfg["battery.charge_current_ma"]))
-        if soc <= cfg["battery.charge_start"]:
+        if soc <= cfg["battery.charge_start"] and self.rested >= SETTLE:
             self.charging = True
         elif soc >= cfg["battery.charge_stop"]:
             self.charging = False
@@ -58,8 +63,12 @@ class ChargeControl:
 
 def charge_voltage(cfg):
     """Limit inside the charger, independent of the battery's level reading and
-    of this software: about 85 %, or full if the settings ask for more than 80 %."""
-    return BACKSTOP_MV if cfg["battery.firmware_backstop"] and cfg["battery.charge_stop"] <= 80 else FLOAT_MV
+    of this software. Full if the settings ask for more than 80 %."""
+    if cfg["battery.firmware_backstop"]:
+        for stop, mv in BACKSTOPS:
+            if cfg["battery.charge_stop"] <= stop:
+                return mv
+    return FLOAT_MV
 
 
 class PowerGuard:

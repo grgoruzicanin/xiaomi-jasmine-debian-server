@@ -2,14 +2,16 @@
 <p class="lead">The phone runs from the cable. The battery waits for a power failure.</p>
 <h2 id="hold">How the battery is kept healthy</h2>
 <ul>
-<li>At or below <b>50 %</b> it is charged slowly (500 mA) up to <b>70 %</b>.</li>
-<li>In between charging is switched off. The server runs from the cable, and the battery rests: only a few milliamperes flow. It is not discharged deliberately after reaching the upper value.</li>
-<li>Above 40 °C the battery is not charged.</li>
-<li>As a second safety net the charger itself stops at 4.15 V, which is about 85 %, even if the software fails.</li>
+<li>At or below <b>40 %</b> it is charged slowly (500 mA) up to <b>55 %</b>.</li>
+<li>In between charging is switched off: the server runs from the cable and the battery rests. It is not discharged deliberately after reaching the upper value.</li>
+<li>After a start or a power failure the server waits 10 minutes before it charges, because load makes a battery look emptier than it is.</li>
+<li>Below 10 °C and from 40 °C the battery is not charged. A nearly empty one may be colder.</li>
+<li>As a second safety net the charger itself stops at 4.0 V, a little above the upper threshold, even if the software fails.</li>
 </ul>
-<p>The charging current is set in the charger and does not depend on the server's load. The system always takes its power from USB first, as much as the charger or computer offers, up to 2 A (<code>battery.input_limit_max_ma</code>); the battery covers only what is missing. A few milliamperes still flow in or out, which <code>phonectl status</code> shows as <i>Battery flow</i>.</p>
+<p>The charging current is set in the charger and does not depend on the server's load. The system always takes its power from USB first, as much as the charger or computer offers, up to 2 A (<code>battery.input_limit_max_ma</code>); the battery covers only what is missing. <code>phonectl status</code> shows the <i>Battery flow</i>; its 3 to 4 mA at rest are an error of the sensor.</p>
 <h3>Change the thresholds</h3>
-<pre><code>sudo phonectl set battery.charge_start=40 battery.charge_stop=60
+<p>Do not go above about 60 %: a battery that rests above it ages faster. A wide gap means fewer charges.</p>
+<pre><code>sudo phonectl set battery.charge_start=45 battery.charge_stop=60
 sudo phonectl set battery.charge_current_ma 300</code></pre>
 <p>If the server needs more than the power supply can deliver, the battery helps out and slowly empties. <i>Battery flow</i> is then negative, even if the state reads <i>Charging slowly</i>. Use a stronger charger.</p>
 <h2 id="loss">When the power fails</h2>
@@ -40,7 +42,7 @@ sudo phonectl set power.emergency_level 20</code></pre>
 <tr><th></th><th>Slower from</th><th>Safe shutdown at</th></tr>
 <tr><td>Processor</td><td>80 °C</td><td>102 °C</td></tr>
 <tr><td>Power chips (PMIC)</td><td>85 °C</td><td>105 °C</td></tr>
-<tr><td>Battery</td><td>43 °C</td><td>52 °C</td></tr>
+<tr><td>Battery</td><td>40 °C</td><td>52 °C</td></tr>
 </table></div>
 <p>The shutdown happens when the temperature stays there for 20 seconds. The phone starts again when everything is below 40 °C and power is connected. The kernel's and the chip's own limits stay active underneath and cannot be turned off here.</p>
 <p>The limits are settings (<code>thermal.…</code>, see <a href="operate.html#settings">all settings</a>). For the battery's sake lower ones make sense; higher ones hardly ever do.</p>

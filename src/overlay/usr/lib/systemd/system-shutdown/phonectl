@@ -1,5 +1,8 @@
 #!/bin/sh
-# Last step of a shutdown. When external power came back while the system was
+# Last step of a shutdown. Android and the bootloader's charging mode expect
+# that the battery can be charged.
+echo auto >/sys/class/power_supply/pm660-charger/charge_behaviour 2>/dev/null
+# When external power came back while the system was
 # already going down because of a power loss, nothing would start it again (the
 # cable is plugged in, so there is no new "power connected" event): restart.
 [ "$1" = poweroff ] || exit 0

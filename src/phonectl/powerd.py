@@ -8,7 +8,7 @@ import os
 
 from . import hw, state
 from .config import Config
-from .power import CHARGE, FIRMWARE, RECOVERY_MA, ChargeControl, PowerGuard, ThermalGuard, charge_voltage, last_seconds
+from .power import CHARGE, FIRMWARE, ChargeControl, PowerGuard, ThermalGuard, charge_voltage, last_seconds
 from .screen import ALERT, CABLE, wake
 
 try:
@@ -71,6 +71,7 @@ class Daemon:
         self.policies = hw.cpu_policies()
         self.level = 0.0
         self.stopping = None
+        self.last = None
         self.refreshed = 0.0
         self.external = None
         self.cable = None
@@ -98,6 +99,8 @@ class Daemon:
     def tick(self):
         """One round. Returns the seconds to wait before the next one."""
         now = self.clock()
+        dt = 0.0 if self.last is None else min(now - self.last, 30.0)
+        self.last = now
         cable = hw.cable()              # first: a change after this is seen next time
         b, temps = hw.battery(), hw.temperatures()
         show = None                     # turn the display on: CABLE or ALERT
@@ -119,7 +122,7 @@ class Daemon:
             self.sent.clear()
 
         mode = self.charge.mode
-        ma = self.charge.step(b)
+        ma = self.charge.step(b, dt)
         if self.charge.mode != mode:
             log(f"battery: {self.charge.mode} (was {mode}), {b['soc']} %, {b['temp']} C")
         if b["external"]:
@@ -204,8 +207,11 @@ class Daemon:
             return False
 
     def release(self):
-        """Leave a phone that charges by itself when we stop."""
-        self._try("charging", hw.set_charging, RECOVERY_MA)
+        """Leave a phone that runs from USB when we stop. A resting battery stays at
+        rest, or every restart would charge it a little; the last step of a shutdown
+        switches charging on again."""
+        if self.charge.mode != FIRMWARE:
+            self._try("charging", hw.set_charging, 0)
         self._try("cpu limit", hw.cap_cpus, 0.0, self.policies)
 
     def poweroff(self, reason):

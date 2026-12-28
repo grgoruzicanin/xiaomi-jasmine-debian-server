@@ -37,8 +37,8 @@
 </table></div>
 <h2 id="settings">All settings</h2>
 <p>The file is <code>/etc/phonectl/phonectl.conf</code>; <code>phonectl set</code> writes changes to <code>phonectl.conf.d/90-local.conf</code>. After editing by hand run <code>sudo phonectl reload</code>. A value outside its range is ignored, so a typing error never turns a protection off.</p>
-<pre><code>sudo phonectl set battery.charge_stop 65
-sudo phonectl set battery.charge_start=40 battery.charge_stop=60</code></pre>
+<pre><code>sudo phonectl set battery.charge_stop 60
+sudo phonectl set battery.charge_start=45 battery.charge_stop=60</code></pre>
 {{settings}}
 <h2 id="maintenance">Maintenance mode</h2>
 <p>A way in when the network does not work. Hold both volume buttons for 3 seconds, or do nothing: it also starts by itself when the phone has had no network for 5 minutes after a start. The server keeps running.</p>

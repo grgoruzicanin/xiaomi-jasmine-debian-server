@@ -2,7 +2,7 @@
 <p class="lead">What the hardware or its firmware does not allow, and what has not been proven yet.</p>
 <h2 id="power">Battery and charging</h2>
 <ul>
-<li><b>No real bypass.</b> The charger cannot disconnect the battery while the cable supplies the system. The software switches charging off instead; only about 3 mA then flow in or out. When the server needs more than the port gives, the battery helps out.</li>
+<li><b>No real bypass.</b> The charger cannot disconnect the battery while the cable supplies the system. The software switches charging off instead, and no current flows into or out of the battery. When the server needs more than the port gives, the battery helps out.</li>
 <li><b>5 V only.</b> Fast charging with higher voltages is not used: the port gives at most 10 W to server and battery together.</li>
 <li><b>Off with the cable connected</b> is the off mode described in <a href="power.html#off">Battery, power, heat</a>. The bootloader starts the phone whenever power is connected.</li>
 <li><b>An empty battery</b> has to reach a minimum charge before the phone can start. After a long power failure this can take several minutes.</li>

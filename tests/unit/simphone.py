@@ -30,7 +30,7 @@ def simulate(phone, control, hours, dt=4.0, each=None):
     while t < hours * 3600:
         if each:
             each(phone, t)
-        out = control.step(phone.reading())
+        out = control.step(phone.reading(), dt)
         if out is not None and phone.external:
             phone.charge = out
         phone.run(dt)

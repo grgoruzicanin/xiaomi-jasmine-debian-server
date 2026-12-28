@@ -297,7 +297,7 @@ def test_screen_always_fits(cfg):
             lines = tui.render(s, cfg, w, h)
             assert len(lines) == h and all(tui.plain_len(x) == w for x in lines)
     full = text(tui.render({**SAMPLE, "trial": True}, cfg, 31, 35))
-    assert all(x in full for x in ("192.168.8.104", "192.168.8.105", "10.22.1.9", "62%", "50-70%", "On trial, slot A"))
+    assert all(x in full for x in ("192.168.8.104", "192.168.8.105", "10.22.1.9", "62%", "40-55%", "On trial, slot A"))
     assert "2001:" not in full          # there is IPv4
     assert "slot" not in text(tui.render(SAMPLE, cfg, 31, 35))
 
