@@ -1,6 +1,6 @@
 # Verification
 
-Version 1.0.0, kernel 7.3.11-1 to 7.3.11-5, tested on 26 and 27 December 2026 on one Xiaomi Mi A2
+Version 1.0.0, kernel 7.3.11-1 to 7.3.11-5, tested on 26 to 28 December 2026 on one Xiaomi Mi A2
 ("jasmine", 4 GB RAM), with a USB charger and with a computer's USB port.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
@@ -16,6 +16,8 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Login with only a password, no SSH key | Phone: server, remote reinstallation and rescue system; a login without the password is refused |
 | Refusal of other phones, partition layouts, damaged files | Test |
 | Reinstallation over SSH | Phone, from the command line: 33 s plus the restart; `/home` and SSH identity kept |
+| Interrupted upload | Phone: running system unchanged; the partial file stays until the next upload |
+| Update that does not start | Phone: three starts cut short, previous image restored on the fourth |
 | Kernel that cannot start at all | Phone: the bootloader gave up after five attempts and started the previous version, 70 s in total |
 | Update that starts but whose SSH is broken | Phone: noticed, previous system back after the deadline (default 600 s) |
 | Rollback, back and forth | Phone |
@@ -47,6 +49,7 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 | Bluetooth | Phone: factory address, finds devices |
 | Hardware video decoding | Phone: H.264, HEVC and VP9 identical to software. Needs kernel 7.3.11-4 |
 | Hardware video encoding | Phone: H.264 and HEVC in 1080p, also while other video jobs run. Needs kernel 7.3.11-4 |
+| 4K video, resolution changes | Phone: identical to software decoding; resolution changes with GStreamer |
 | Docker | Phone: container with limits, port forwarding, access from the network; removed again |
 | Diagnostics report | Phone: 29 of 29 checks |
 | Start time, memory, storage | Phone: about 15 s to start, about 450 MB in use, about 320 MB/s writing |
@@ -55,10 +58,7 @@ an automated test (`tests/`). Open tests are listed under "Not tested".
 
 | Function | How to test |
 |---|---|
-| Interrupted upload | Break the connection while the installer uploads |
-| Update that does not start (an automated test covers it) | Cut three starts short |
 | Bluetooth data and audio | Pair a device |
-| 10-bit and 4K video, resolution changes | Compare with software decoding |
 
 ## Does not work
 

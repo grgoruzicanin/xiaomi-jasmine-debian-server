@@ -70,6 +70,7 @@ sudo systemctl restart docker</code></pre>
 <p>The video unit appears as a V4L2 device and sleeps until it is used. With the ffmpeg package of Ubuntu:</p>
 <pre><code>ffmpeg -c:v h264_v4l2m2m -i in.mp4 -c:v h264_v4l2m2m -num_capture_buffers 16 -b:v 4M out.mp4</code></pre>
 <p>Decodes H.264, HEVC and VP9, encodes H.264 and HEVC, all with 8 bit. In 1080p it decodes about 130 pictures per second and encodes about 30, enough for one film in real time. The processor can convert faster, but is then fully busy.</p>
+<p>When the resolution changes in the middle of a video, use GStreamer (<code>v4l2h264dec</code>, <code>v4l2h265dec</code>, <code>v4l2vp9dec</code>); the hardware decoders in ffmpeg then lose pictures. In 1080p GStreamer returns H.264 and HEVC with 8 extra lines at the bottom; <code>videocrop bottom=8</code> removes them. 10-bit video needs a software decoder.</p>
 <p>The encoder works with widths and heights that are multiples of 32. ffmpeg crashes when it gets others from something other than the hardware decoder. Enlarge the picture first:</p>
 <pre><code>ffmpeg -i in.mkv -vf "pad=ceil(iw/32)*32:ceil(ih/32)*32" -pix_fmt nv12 -c:v hevc_v4l2m2m -num_capture_buffers 16 -b:v 4M out.mp4</code></pre>
 <p>Keep <code>-num_capture_buffers 16</code>: with fewer, ffmpeg can leave out the last pictures when the phone is busy.</p>
