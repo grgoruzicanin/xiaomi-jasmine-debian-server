@@ -1,5 +1,5 @@
 <h1>Everyday use</h1>
-<p class="lead">It is a normal Ubuntu server. This page covers what is special about the phone.</p>
+<p class="lead">It is a normal Debian server. This page covers what is special about the phone.</p>
 <h2 id="buttons">Buttons</h2>
 <div class="table"><table>
 <tr><th>Button</th><th>Server running</th><th>Server off</th></tr>
@@ -71,19 +71,19 @@ sudo nmcli connection delete "Second home"         # remove one</code></pre>
 <li>The installer sets up one network. Add the others again after a reinstallation.</li>
 </ul>
 <h2 id="dock">Docks and external drives</h2>
-<p>Ethernet adapters connect automatically. Drives are not mounted automatically, as on every Ubuntu server:</p>
+<p>Ethernet adapters connect automatically. Drives are not mounted automatically, as on every Debian server:</p>
 <pre><code>lsblk -f
 sudo mkdir /mnt/disk
 echo 'UUID=…  /mnt/disk  auto  nofail,noatime  0 0' | sudo tee -a /etc/fstab
 sudo mount /mnt/disk</code></pre>
 <p>Always use <code>nofail</code>, otherwise a missing drive stops the start. See <a href="limits.html#usb">the limits of the USB port</a>.</p>
 <h2 id="docker">Docker</h2>
-<p>Follow <a href="https://docs.docker.com/engine/install/ubuntu/">Docker's instructions for Ubuntu</a>. Do this before the first container, so that containers survive a reinstallation:</p>
+<p>Follow <a href="https://docs.docker.com/engine/install/debian/">Docker's instructions for Debian</a>. Do this before the first container, so that containers survive a reinstallation:</p>
 <pre><code>sudo mkdir -p /srv/docker /etc/docker
 echo '{ "data-root": "/srv/docker", "features": { "containerd-snapshotter": false } }' | sudo tee /etc/docker/daemon.json
 sudo systemctl restart docker</code></pre>
 <h2 id="video">Hardware video</h2>
-<p>The video unit appears as a V4L2 device and sleeps until it is used. With the ffmpeg package of Ubuntu:</p>
+<p>The video unit appears as a V4L2 device and sleeps until it is used. With the ffmpeg package of Debian:</p>
 <pre><code>ffmpeg -c:v h264_v4l2m2m -i in.mp4 -c:v h264_v4l2m2m -num_capture_buffers 16 -b:v 4M out.mp4</code></pre>
 <p>Decodes H.264, HEVC and VP9, encodes H.264 and HEVC, all with 8 bit. In 1080p it decodes about 130 pictures per second and encodes about 30, enough for one film in real time. The processor can convert faster, but is then fully busy.</p>
 <p>When the resolution changes in the middle of a video, use GStreamer (<code>v4l2h264dec</code>, <code>v4l2h265dec</code>, <code>v4l2vp9dec</code>); the hardware decoders in ffmpeg then lose pictures. In 1080p GStreamer returns H.264 and HEVC with 8 extra lines at the bottom; <code>videocrop bottom=8</code> removes them. 10-bit video needs a software decoder.</p>

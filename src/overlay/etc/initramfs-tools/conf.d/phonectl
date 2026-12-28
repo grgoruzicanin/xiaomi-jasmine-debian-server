@@ -1,3 +1,5 @@
 # only what this phone needs; storage and USB are part of the kernel
 MODULES=list
 COMPRESS=zstd
+# the rescue system uses its tools, DHCP and HTTP server
+BUSYBOX=y

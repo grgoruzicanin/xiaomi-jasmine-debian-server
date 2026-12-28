@@ -10,12 +10,6 @@ cp /usr/share/phonectl/initramfs/phonectl-*.sh "$DESTDIR/usr/lib/phonectl/"
 copy_exec /usr/lib/phonectl/usb-net /usr/bin/usb-net
 copy_exec /usr/share/phonectl/initramfs/phonectl-mount /usr/bin/phonectl-mount
 copy_exec /usr/lib/klibc/bin/reboot /usr/bin/reboot-to
-# The complete busybox under its own name: a later hook installs a smaller one
-# as "busybox", without head, dd options, DHCP and HTTP server.
-copy_exec /usr/bin/busybox /usr/bin/busybox-static
-for a in $(/usr/bin/busybox --list); do
-	[ -e "$DESTDIR/usr/bin/$a" ] || [ -e "$DESTDIR/usr/sbin/$a" ] || ln -s busybox-static "$DESTDIR/usr/bin/$a"
-done
 copy_exec /usr/sbin/dropbear
 copy_exec /usr/bin/evtest
 copy_exec /usr/bin/btrfs

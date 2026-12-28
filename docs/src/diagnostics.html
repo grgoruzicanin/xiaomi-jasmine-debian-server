@@ -45,7 +45,7 @@
 <li>Shut down, insert the SIM card, start.</li>
 <li><code>mmcli -m any</code> shows the operator and signal.</li>
 <li>If mobile data was not set up in the installer: <code>sudo nmcli connection add type gsm con-name cellular apn YOUR-APN gsm.home-only yes</code>. The last part prevents data roaming abroad.</li>
-<li>Turn Wi-Fi off for a minute, from a login over the cable: <code>nmcli radio wifi off; ping -c 5 ubuntu.com; nmcli radio wifi on</code>.</li>
+<li>Turn Wi-Fi off for a minute, from a login over the cable: <code>nmcli radio wifi off; ping -c 5 debian.org; nmcli radio wifi on</code>.</li>
 </ol>
 <h2 id="logs">Look for yourself</h2>
 <pre><code>journalctl -b -u 'phonectl-*'          # our services since the start

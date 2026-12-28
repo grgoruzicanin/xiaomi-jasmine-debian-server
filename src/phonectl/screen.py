@@ -67,7 +67,7 @@ class Screen:
         self.cells = self.size()
 
     def check(self):
-        """Updates of Ubuntu's console-setup reset the font of a running console."""
+        """Updates of console-setup reset the font of a running console."""
         if self.cells is not None and self.size() != self.cells:
             self.setup()
 

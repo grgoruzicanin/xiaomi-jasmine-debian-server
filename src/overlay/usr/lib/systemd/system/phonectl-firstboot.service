@@ -1,11 +1,11 @@
 [Unit]
 Description=Apply the settings chosen in the installer
-# ssh.socket starts before basic.target. With the default dependencies this
-# service would wait for basic.target, and systemd would drop SSH from the boot.
+# Everything after basic.target finds the settings in place. With the default
+# dependencies this service would itself wait for basic.target.
 DefaultDependencies=no
 RequiresMountsFor=/home /var/lib/phonectl
 After=sysinit.target local-fs.target
-Before=ssh.service ssh.socket sshd-keygen.service basic.target network-pre.target shutdown.target
+Before=ssh.service sshd-keygen.service basic.target network-pre.target shutdown.target
 Wants=network-pre.target
 Conflicts=shutdown.target
 

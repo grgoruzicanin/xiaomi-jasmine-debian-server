@@ -18,7 +18,7 @@ export ARCH=arm64
 [ "$(uname -m)" = aarch64 ] || export CROSS_COMPILE=${CROSS_COMPILE:-aarch64-linux-gnu-}
 # Fixed identity and time: the same inputs give the same kernel
 export KBUILD_BUILD_USER=phonectl KBUILD_BUILD_HOST=phonectl-server
-SOURCE_DATE_EPOCH=$(date -u -d "${UBUNTU_SNAPSHOT:0:8}" +%s)
+SOURCE_DATE_EPOCH=$(date -u -d "${DEBIAN_SNAPSHOT:0:8}" +%s)
 export SOURCE_DATE_EPOCH
 KBUILD_BUILD_TIMESTAMP=$(date -u -d "@$SOURCE_DATE_EPOCH")
 export KBUILD_BUILD_TIMESTAMP KBUILD_BUILD_VERSION=$KERNEL_PKGREV

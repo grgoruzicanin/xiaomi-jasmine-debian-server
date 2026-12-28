@@ -5,7 +5,7 @@ set -euo pipefail
 top=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mkdir -p "$1" && cd "$1" && pwd)
 . "$top/versions.env"
-SOURCE_DATE_EPOCH=$(date -u -d "${UBUNTU_SNAPSHOT:0:8}" +%s)
+SOURCE_DATE_EPOCH=$(date -u -d "${DEBIAN_SNAPSHOT:0:8}" +%s)
 export SOURCE_DATE_EPOCH
 version=$(sed -n 's/^VERSION = "\(.*\)"/\1/p' "$top/src/phonectl/__init__.py")
 out=${work:?}/debs
@@ -32,7 +32,6 @@ find "$t" -type f -exec chmod 644 {} +
 chmod 755 "$t"/usr/bin/* "$t"/usr/lib/phonectl/* "$t"/usr/lib/systemd/system-{generators,shutdown}/* \
 	"$t"/usr/share/initramfs-tools/hooks/* "$t"/etc/initramfs/post-update.d/* \
 	"$t"/usr/share/phonectl/initramfs/phonectl-mount
-chmod 600 "$t"/etc/netplan/*
 sed "s/@VERSION@/$version/" "$top/packages/server.control" >"$t/DEBIAN/control"
 (cd "$t" && find etc -type f | LC_ALL=C sort | sed 's|^|/|') >"$t/DEBIAN/conffiles"
 for s in postinst prerm postrm; do install -m755 "$top/packages/server.$s" "$t/DEBIAN/$s"; done

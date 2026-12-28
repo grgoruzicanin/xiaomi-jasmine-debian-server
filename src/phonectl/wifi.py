@@ -185,12 +185,15 @@ def set_country(cc):
             f.write(f"options cfg80211 ieee80211_regdom={cc}\n")
 
 
-def seed_country():
-    """On the very first start the installer's settings are not applied yet."""
+def seed_country(device="/dev/disk/by-partlabel/userdata"):
+    """On the very first start the installer's settings are not applied yet. A
+    reinstallation over SSH leaves them in a file, one over USB on the partition."""
     try:
-        with open("/dev/disk/by-partlabel/userdata", "rb") as f:
-            files = seed.unpack(f.read(seed.AREA)) or {}
-        return json.loads(files["seed.json"])["wifi"]["country"]
+        s = state.get(state.VAR, "seed.json")
+        if not s:
+            with open(device, "rb") as f:
+                s = json.loads((seed.unpack(f.read(seed.AREA)) or {})["seed.json"])
+        return s["wifi"]["country"]
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -223,7 +226,7 @@ def fall_back():
     """Called when there is no Wi-Fi device long after the start."""
     if not os.path.isdir(BOARD):
         return False
-    print("Wi-Fi does not start with the phone's board data: using Ubuntu's", flush=True)
+    print("Wi-Fi does not start with the phone's board data: using Debian's", flush=True)
     shutil.rmtree(BOARD, ignore_errors=True)
     subprocess.run(["modprobe", "-r", "ath10k_snoc"], check=False)
     subprocess.run(["modprobe", "ath10k_snoc"], check=False)

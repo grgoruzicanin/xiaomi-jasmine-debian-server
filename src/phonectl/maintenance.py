@@ -39,7 +39,7 @@ def fingerprint():
 def ensure_ssh():
     """This is the last way in, so do not rely on the normal start of SSH."""
     subprocess.run(["ssh-keygen", "-A"], check=False, stdout=subprocess.DEVNULL)
-    r = subprocess.run(["systemctl", "start", "ssh.socket"], capture_output=True, text=True, check=False)
+    r = subprocess.run(["systemctl", "start", "ssh.service"], capture_output=True, text=True, check=False)
     return None if r.returncode == 0 else "SSH does not start"
 
 

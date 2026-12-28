@@ -9,7 +9,7 @@ from . import slots, state, update
 from .config import Config
 
 LOCK_WAIT = 1800      # an update in progress must not end a trial early
-UNITS = ("phonectl-powerd.service", "ssh.socket")
+UNITS = ("phonectl-powerd.service", "ssh.service")
 
 
 def log(msg):
@@ -17,7 +17,7 @@ def log(msg):
 
 
 def ssh_works():
-    """The socket also listens when the service behind it cannot start."""
+    """A running SSH server does not notice settings that would stop its next start."""
     os.makedirs("/run/sshd", mode=0o755, exist_ok=True)     # sshd wants it even for a test
     return subprocess.run(["/usr/sbin/sshd", "-t"], check=False).returncode == 0
 

@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import os
 import threading
+import types
 
 import pytest
 import test_boot
@@ -253,11 +254,12 @@ def test_lock_waits_for_a_status_command(tmp_path, monkeypatch):
     monkeypatch.setattr(slots.hw, "machine_matches", lambda: True)
     monkeypatch.setattr(slots.state, "RUN", str(tmp_path))
     monkeypatch.setattr(slots, "top_level", contextlib.nullcontext)
-    monkeypatch.setattr(slots, "Slots", lambda: "slots")
+    monkeypatch.setattr(slots, "Slots", lambda: types.SimpleNamespace(table=types.SimpleNamespace(path=tmp_path / "sde")))
+    (tmp_path / "sde").touch()
     other = open(tmp_path / "slots.lock", "w")
     fcntl.flock(other, fcntl.LOCK_EX)
     with pytest.raises(slots.SlotError, match="another update"), slots.opened(0.2):
         pass
     threading.Timer(0.3, other.close).start()
-    with slots.opened(5) as s:
-        assert s == "slots"
+    with slots.opened(5), open(tmp_path / "sde", "rb") as udev, pytest.raises(BlockingIOError):
+        fcntl.flock(udev, fcntl.LOCK_SH | fcntl.LOCK_NB)    # keeps udev from reading the partition table again

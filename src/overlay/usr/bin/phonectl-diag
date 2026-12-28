@@ -97,7 +97,7 @@ class Redactor:
                 add(f[0], "user")
                 add(f[4].split(",")[0], "user")
         for p in glob.glob("/etc/NetworkManager/system-connections/*") \
-                + glob.glob("/run/NetworkManager/system-connections/*") + glob.glob("/etc/netplan/*"):
+                + glob.glob("/run/NetworkManager/system-connections/*"):
             for k, v in re.findall(r"(?m)^\s*(ssid|psk|password|pin|username|apn|identity)\s*[=:]\s*(.+?)\s*$", read(p)):
                 add(v.strip("\"'"), "wifi name" if k == "ssid" else k)
                 if k == "ssid" and re.fullmatch(r"(\d+;)+", v):
@@ -252,7 +252,7 @@ def checks():
     c.add("USB device mode", usb_device_mode(glob.glob("/sys/class/udc/*"), typec()), str(typec()))
     if root:
         c.add("storage reads", *storage())
-    for u in ("phonectl-powerd", "phonectl-panel", "ssh.socket", "NetworkManager", "ModemManager", "rmtfs", "tqftpserv"):
+    for u in ("phonectl-powerd", "phonectl-panel", "ssh", "NetworkManager", "ModemManager", "rmtfs", "tqftpserv"):
         st = run("systemctl", "is-active", u)
         c.add(f"service {u}", st == "active", st)
     failed = run("systemctl", "--failed", "--no-legend", "--plain")
@@ -326,7 +326,7 @@ def report(a):
     section("Versions", "\n".join([read("/etc/os-release").split("\n")[0], read("/etc/phonectl/release"),
                                    run("uname", "-a"), read("/proc/cmdline"),
                                    run("dpkg-query", "-W", "-f", "${Package} ${Version}\n", "linux-image-*", "phonectl-*",
-                                       "systemd", "network-manager", "modemmanager", "linux-firmware-*")]))
+                                       "systemd", "network-manager", "modemmanager", "firmware-*")]))
     section("Settings that differ from the defaults, problems",
             "\n".join(x for x in run("phonectl", "config").split("\n") if "default" in x or "problem" in x) or "none")
     section("Boot slots", run("phonectl", "slots") if os.geteuid() == 0 else "needs root")

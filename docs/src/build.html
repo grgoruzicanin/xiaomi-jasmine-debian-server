@@ -1,7 +1,7 @@
 <h1>Build from source</h1>
 <p class="lead">One command on a Linux computer. All inputs are pinned by version and checksum.</p>
 <h2 id="all">Build everything</h2>
-<p>Ubuntu 26.04 or newer, or Debian 13. An ARM64 computer builds natively; an x86-64 computer uses a cross compiler and emulation. You need 25 GB of free space and an internet connection.</p>
+<p>Debian 13 or newer, or Ubuntu 26.04 or newer. An ARM64 computer builds natively; an x86-64 computer uses a cross compiler and emulation. You need 25 GB of free space and an internet connection.</p>
 <pre><code>./build.sh</code></pre>
 <p>If build tools are missing, the script prints the <code>apt install</code> line. The result is in <code>release/</code>. Then continue with <a href="install.html">Install</a>.</p>
 <h2 id="parts">What happens</h2>
@@ -9,14 +9,14 @@
 <tr><th>Step</th><th>Script</th><th>Result</th></tr>
 <tr><td>Kernel</td><td><code>kernel/build.sh</code></td><td>Linux from kernel.org with the patches in <code>kernel/patches</code>, as Debian packages</td></tr>
 <tr><td>Packages</td><td><code>packages/build.sh</code></td><td><code>phonectl-server</code> (software in <code>src/</code>). The phone's own firmware is not part of it; the server copies it from the phone at the first start.</td></tr>
-<tr><td>System</td><td><code>rootfs/build.sh</code></td><td>Ubuntu from the package list <code>rootfs/packages.list</code>, boot images, disk image, archive</td></tr>
+<tr><td>System</td><td><code>rootfs/build.sh</code></td><td>Debian from the package list <code>rootfs/packages.list</code>, boot images, disk image, archive</td></tr>
 <tr><td>Installer</td><td><code>installer/build.py</code></td><td><code>phonectl-installer.pyz</code></td></tr>
 <tr><td>Guides</td><td><code>tools/mkdocs.py</code></td><td>These pages, from <code>docs/src</code></td></tr>
 </table></div>
 <h2 id="pins">Pinned inputs</h2>
-<p><code>versions.env</code> lists them all: the kernel version and checksum, and the date of Ubuntu's archive snapshot. Two builds with the same file use exactly the same packages.</p>
-<h2 id="update">Newer Ubuntu packages</h2>
-<p>Change <code>UBUNTU_SNAPSHOT</code> to a newer date, increase <code>VERSION</code> in <code>src/phonectl/__init__.py</code>, build, and <a href="reinstall.html#ssh">reinstall over SSH</a>. If the new version does not work, the phone returns to the old one.</p>
+<p><code>versions.env</code> lists them all: the kernel version and checksum, and the date of Debian's archive snapshot. Two builds with the same file use exactly the same packages.</p>
+<h2 id="update">Newer Debian packages</h2>
+<p>Change <code>DEBIAN_SNAPSHOT</code> to a newer date, increase <code>VERSION</code> in <code>src/phonectl/__init__.py</code>, build, and <a href="reinstall.html#ssh">reinstall over SSH</a>. If the new version does not work, the phone returns to the old one.</p>
 <h2 id="kernel">Newer kernel</h2>
 <ol>
 <li>Set <code>KERNEL_VERSION</code>, <code>KERNEL_URL</code> and <code>KERNEL_SHA256</code> in <code>versions.env</code>. The checksum is in <code>sha256sums.asc</code> on kernel.org.</li>

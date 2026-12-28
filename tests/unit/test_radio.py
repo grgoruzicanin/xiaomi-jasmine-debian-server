@@ -103,3 +103,17 @@ def test_wifi_that_gave_up_is_tried_again(monkeypatch):
     auto[0] = "yes"
     offline.retry()
     assert calls == ["u4", "u1"]
+
+
+def test_country_is_known_before_the_first_start_is_configured(tmp_path, monkeypatch):
+    """The Wi-Fi driver reads it only once, when it is loaded."""
+    disk = tmp_path / "userdata"
+    monkeypatch.setattr(wifi.state, "VAR", str(tmp_path))
+    disk.write_bytes(wifi.seed.pack({"hostname": b"server"}))       # login of the rescue system, no settings
+    assert wifi.seed_country(disk) is None
+    disk.write_bytes(wifi.seed.pack({"seed.json": b'{"wifi": {"country": "DE"}}'}))
+    assert wifi.seed_country(disk) == "DE"                          # installed over USB
+    (tmp_path / "seed.json").write_text('{"wifi": {"country": "HR"}}')
+    assert wifi.seed_country(disk) == "HR"                          # reinstalled over SSH
+    (tmp_path / "seed.json").write_text('{"wifi": null}')
+    assert wifi.seed_country(disk) is None

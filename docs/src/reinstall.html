@@ -1,5 +1,5 @@
 <h1>Reinstall and update</h1>
-<p class="lead">Daily updates come from Ubuntu. New releases of this project are installed next to the running system, which stays as a fallback.</p>
+<p class="lead">Daily updates come from Debian. New releases of this project are installed next to the running system, which stays as a fallback.</p>
 <h2 id="how">How changes are made safe</h2>
 <p>There are two complete systems on the phone, <code>@a</code> and <code>@b</code>, and two boot partitions. A new version always starts <b>on trial</b>. It is kept only if, for one minute, the battery supervision runs, SSH answers and the network is up. Otherwise the previous version comes back:</p>
 <div class="table"><table>
@@ -10,10 +10,10 @@
 </table></div>
 <p>One case needs your hands: a version that has already proven itself and later stops starting. The bootloader <a href="limits.html#counter">does not count failed starts</a> for it. Start fastboot mode with the buttons and <a href="recovery.html#three">install over USB</a>.</p>
 <p>A power failure during an update is covered as well: at every moment one complete, working version is on the phone.</p>
-<h2 id="apt">Ubuntu updates</h2>
+<h2 id="apt">Debian updates</h2>
 <p>Security updates install themselves. For everything else:</p>
 <pre><code>sudo apt update &amp;&amp; sudo apt upgrade</code></pre>
-<p>If an update changes the start-up system, the new boot image goes on trial at the next restart. The kernel is not part of Ubuntu's updates: it comes with releases of this project, or as a package you <a href="build.html#kernel">build yourself</a> and install with <code>sudo apt install ./linux-image-….deb</code>. Such a kernel goes on trial too.</p>
+<p>If an update changes the start-up system, the new boot image goes on trial at the next restart. The kernel is not part of Debian's updates: it comes with releases of this project, or as a package you <a href="build.html#kernel">build yourself</a> and install with <code>sudo apt install ./linux-image-….deb</code>. Such a kernel goes on trial too.</p>
 <h2 id="ssh">Reinstall over SSH</h2>
 <p>Works over Wi-Fi, Ethernet or the maintenance cable. Nobody has to touch the phone.</p>
 <ol class="steps">

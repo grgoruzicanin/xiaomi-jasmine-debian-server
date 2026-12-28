@@ -226,7 +226,7 @@ def sync_rescue(device=DEVICE):
 
 
 def host_keys(folder="/etc/ssh"):
-    """SSH does not start without them. Ubuntu's sshd-keygen.service creates
+    """SSH does not start without them. Debian's sshd-keygen.service creates
     them only on what systemd calls a first boot, so do not depend on it."""
     if not os.path.exists(os.path.join(folder, "ssh_host_ed25519_key")):
         run("ssh-keygen", "-A", stdout=subprocess.DEVNULL)

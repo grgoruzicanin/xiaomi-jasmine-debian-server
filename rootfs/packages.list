@@ -5,9 +5,12 @@
 systemd-sysv
 udev
 dbus
+libpam-systemd
+polkitd
+linux-sysctl-defaults
 apt
 ca-certificates
-ubuntu-keyring
+debian-archive-keyring
 tzdata
 sudo
 systemd-resolved
@@ -20,7 +23,6 @@ btrfs-progs
 # access and network
 openssh-server
 network-manager
-netplan.io
 wpasupplicant
 wireless-regdb
 modemmanager
@@ -36,7 +38,8 @@ bash-completion
 usbutils
 iw
 
-# firmware: Wi-Fi/Bluetooth, GPU microcode, USB Ethernet adapters
-linux-firmware-qualcomm-wireless
-linux-firmware-qualcomm-graphics
-linux-firmware-realtek
+# firmware: Wi-Fi/Bluetooth, GPU microcode (the rest of its package is left out,
+# see build.sh), USB Ethernet adapters
+firmware-atheros
+firmware-qcom-soc
+firmware-realtek

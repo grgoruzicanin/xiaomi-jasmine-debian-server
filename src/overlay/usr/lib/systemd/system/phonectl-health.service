@@ -1,6 +1,6 @@
 [Unit]
 Description=Check this boot, keep or undo an update
-After=phonectl-powerd.service phonectl-firstboot.service ssh.socket
+After=phonectl-powerd.service phonectl-firstboot.service ssh.service
 
 [Service]
 Type=exec

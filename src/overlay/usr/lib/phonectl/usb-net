@@ -6,7 +6,6 @@
 G=/sys/kernel/config/usb_gadget/phonectl
 ADDR=172.16.42.1
 PID=/run/usb-net.pid
-bb=$(command -v busybox-static || command -v busybox)
 
 say() { echo "usb-net: $*" >&2; }
 
@@ -59,7 +58,7 @@ start() {
 			opt subnet 255.255.255.0
 			opt lease 600
 		EOF
-		"$bb" udhcpd -S /run/usb-net/udhcpd.conf || { say "DHCP server failed"; return 1; }
+		busybox udhcpd -S /run/usb-net/udhcpd.conf || { say "DHCP server failed"; return 1; }
 	fi
 }
 

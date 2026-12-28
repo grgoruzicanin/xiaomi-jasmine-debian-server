@@ -4,8 +4,8 @@ Architecture: all
 Maintainer: phonectl <root@localhost>
 Section: admin
 Priority: optional
-Depends: python3, systemd, initramfs-tools, busybox-static, klibc-utils, dropbear-bin, evtest, kbd, console-setup-linux, btrfs-progs, network-manager, modemmanager, libqmi-utils, rmtfs, tqftpserv, bluez, iproute2, openssh-server, zstd
-Description: Ubuntu home server tools for a phone
+Depends: python3, systemd, initramfs-tools, busybox-static, klibc-utils, dropbear-bin, evtest, kbd, console-setup, btrfs-progs, network-manager, modemmanager, libqmi-utils, rmtfs, tqftpserv, bluez, iproute2, openssh-server, zstd
+Description: Debian home server tools for a phone
  Battery used as an uninterruptible power supply, shutdown and restart around
  power losses, thermal protection, status display and buttons, USB maintenance
  network, updates with automatic rollback.

@@ -260,4 +260,9 @@ def opened(wait=20):
                     raise SlotError("another update is running") from None
                 time.sleep(0.1)
         with top_level():
-            yield Slots()
+            s = Slots()
+            with open(s.table.path, "rb") as disk:
+                # While the disk is locked, udev does not read its partition table again
+                # after each change. That would remove the boot partitions for a moment.
+                fcntl.flock(disk, fcntl.LOCK_EX)
+                yield s

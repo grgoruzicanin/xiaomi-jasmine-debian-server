@@ -67,7 +67,7 @@ web_server() { # for the installer, over the cable only: kernel log, restart int
 	EOF
 	chmod 755 $W/cgi-bin/fastboot
 	dmesg >$W/dmesg.txt
-	busybox-static httpd -p 172.16.42.1:80 -h $W
+	busybox httpd -p 172.16.42.1:80 -h $W
 }
 
 rescue() { # reason

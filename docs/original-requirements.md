@@ -1,4 +1,4 @@
-# Native Ubuntu Home Server
+# Native Debian Home Server
 
 ## Device-specific information (replace for each phone)
 | Property | Value |
@@ -6,7 +6,7 @@
 | Device and model | Xiaomi Mi A2 |
 | Codename | jasmine |
 | Bootloader status | Unlocked |
-| Target OS | Latest Ubuntu LTS ARM64 |
+| Target OS | Latest Debian stable ARM64 |
 
 Convert the specified phone into a reliable, headless mini home server running the target OS natively from the bootloader, without Android, Termux, proot, or virtualization.
 
@@ -55,7 +55,7 @@ Convert the specified phone into a reliable, headless mini home server running t
 
 ## 4. Installation, updates and recovery
 - Verify the exact device variant, SoC, bootloader unlock status, partition layout and recovery mechanism before making any persistent changes.
-- Completely replace Android with a minimal Ubuntu LTS installation containing only essential packages and explicitly requested functionality.
+- Completely replace Android with a minimal Debian installation containing only essential packages and explicitly requested functionality.
 - Provide a reproducible installation and build process from a Linux computer over USB.
 - Provide one Raspberry Pi Imager-style installer for Linux and Windows. Preconfigure hostname, time zone, account, SSH, Wi-Fi credentials, country and hidden networks, static IP/DNS, cellular APN, SIM PIN and roaming.
 - Provide a local-only browser interface and CLI, SSH key import or generation, optional password login and explicit confirmation before erasing data.
@@ -63,7 +63,7 @@ Convert the specified phone into a reliable, headless mini home server running t
 - Verify all checksums before writing. Reject mismatched releases, devices and partition layouts using checks independent of the release manifest.
 - After installation, the phone must automatically boot, connect to the configured network and accept SSH connections without requiring interaction with its display.
 - Generate unique host keys, disable root SSH on the normal system and have the installer confirm SSH actually responds.
-- Enable automatic Ubuntu security updates. Package device software and kernels as `.deb` files.
+- Enable automatic Debian security updates. Package device software and kernels as `.deb` files.
 - Support complete reinstallation over both USB and remotely through SSH over Wi-Fi, with appropriate automatic rollback and recovery safeguards if installation fails.
 - Keep the running system intact during remote installation and clean up interrupted uploads. Preserve settings, `/home`, `/srv` and SSH host keys by default; defer requested data wipes until health checks pass.
 - Trial system, kernel and initramfs updates. Roll back on repeated boot failures or sustained network, SSH or battery supervision failures. Also allow manual rollback.
@@ -75,12 +75,12 @@ Convert the specified phone into a reliable, headless mini home server running t
 
 ## 5. Implementation requirements
 - All operational settings, including charging thresholds, charging speed, shutdown delays, emergency battery level, thermal protection and display timeout, must be configurable from Linux.
-- Use native Ubuntu configuration tools, interfaces and mechanisms wherever possible, while ensuring device-specific functionality is also configurable from Linux.
+- Use native Debian configuration tools, interfaces and mechanisms wherever possible, while ensuring device-specific functionality is also configurable from Linux.
 - Keep `phonectl` commands, packages and services consistent across ports. Centralize device-specific settings and validate configuration changes before applying them live.
 - Provide human-readable and JSON status, safe defaults for invalid settings and remote commands for maintenance, rollback and fastboot.
 - Expand the filesystem on first boot. Prefer compressed RAM swap (zram), filesystem compression and TRIM to reduce flash wear.
 - Avoid suspend if it interrupts networking or battery supervision. Allow offline boot without waiting for a network.
-- Leave additional storage protection and management, backup and restore to standard Ubuntu software, which I will configure later.
+- Leave additional storage protection and management, backup and restore to standard Debian software, which I will configure later.
 - Prioritize reliability, minimal resource consumption, battery longevity, security, unattended operation and maintainability.
 - Optimize idle power consumption, performance, memory usage, temperatures and long-term stability for continuous server operation.
 - Investigate device-specific kernel, firmware, modem, bootloader, charging controller and USB hardware capabilities.

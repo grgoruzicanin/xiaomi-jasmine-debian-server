@@ -1,6 +1,6 @@
 # Xiaomi Mi A2 Home Server
 
-Ubuntu 26.04 LTS running directly on a Xiaomi Mi A2 ("jasmine"), without Android.
+Debian 13 running directly on a Xiaomi Mi A2 ("jasmine"), without Android.
 
 - **Guides:** run `python3 tools/mkdocs.py` and open `docs/index.html` in a browser. They work offline.
 - **Install:** `python3 release/phonectl-installer.pyz` (keep it next to the `.zip`)

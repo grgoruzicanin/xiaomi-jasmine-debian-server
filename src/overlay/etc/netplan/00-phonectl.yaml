@@ -1,4 +1,0 @@
-# NetworkManager runs Wi-Fi, mobile data and Ethernet docks (automatic DHCP)
-network:
-  version: 2
-  renderer: NetworkManager
