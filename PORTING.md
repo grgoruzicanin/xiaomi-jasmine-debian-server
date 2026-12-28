@@ -32,6 +32,8 @@ Change the hardware assumptions in the fork, not the user interface.
    against actual input, display, thermal and charging interfaces before
    enabling automatic power controls. Some modem firmware restarts every few
    seconds without a diagnostics (DIAG) service on the Linux side.
+   Screen proportions differ between phones: check the layout and padding of all
+   screens on the target and adjust them.
 5. **Buttons.** First list what the phone's firmware does with its buttons by
    itself, during start and while the system runs: fastboot, recovery, other
    download modes, forced restart, and how long each has to be held. These differ
