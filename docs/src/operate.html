@@ -57,6 +57,19 @@ nmtui                                          # menus
 mmcli -m any                                   # modem and signal</code></pre>
 <h3>Wi-Fi</h3>
 <p>At its first start the server copies the firmware for Wi-Fi, Bluetooth, modem and graphics and the factory addresses of Wi-Fi and Bluetooth from the phone's own partitions. If the connection is lost, the server keeps trying for as long as it takes. Only <code>nmcli device disconnect</code> stops that.</p>
+<h3 id="networks">Several Wi-Fi networks</h3>
+<p>To move the server between two homes, save both networks. It then connects by itself to whichever is in range. Add the other home's network in advance, without interrupting the current connection:</p>
+<pre><code>sudo nmcli connection add type wifi con-name "Second home" ssid "Name" \
+    wifi-sec.key-mgmt wpa-psk wifi-sec.psk "Password"
+nmcli -f NAME,TYPE,AUTOCONNECT,DEVICE connection   # saved networks
+sudo nmcli connection delete "Second home"         # remove one</code></pre>
+<ul>
+<li>For a hidden network, append <code>wifi.hidden yes</code>.</li>
+<li><code>nmcli device wifi connect</code> also saves a network, but only one in range, and it switches to it at once. An SSH session over Wi-Fi is then interrupted.</li>
+<li>If both networks are in range, the one with the higher priority is preferred when connecting: <code>sudo nmcli connection modify "Second home" connection.autoconnect-priority 10</code>. The default is 0. A working connection is not dropped for a better one.</li>
+<li>The address usually differs in each home. Log in with <code>ssh user@hostname.local</code>. A fixed address from the installer applies only to the network set up there.</li>
+<li>The installer sets up one network. Add the others again after a reinstallation.</li>
+</ul>
 <h2 id="dock">Docks and external drives</h2>
 <p>Ethernet adapters connect automatically. Drives are not mounted automatically, as on every Ubuntu server:</p>
 <pre><code>lsblk -f
