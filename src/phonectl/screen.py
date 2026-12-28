@@ -109,6 +109,10 @@ class Screen:
         if self.backlight and self.max:
             # perceived brightness is roughly quadratic
             v = max(1, round((self.brightness / 100) ** 2 * self.max))
+            # Every write is an event for udev, systemd and logind, even if nothing
+            # changes. The kernel keeps the value while the display is off.
+            if hw.read_int(self.backlight + "/brightness") == v:
+                return
             try:
                 hw.write(self.backlight + "/brightness", v)
             except OSError:

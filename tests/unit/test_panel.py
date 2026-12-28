@@ -4,7 +4,7 @@ import re
 import subprocess
 
 import pytest
-from phonectl import screen, state, status, tui
+from phonectl import hw, screen, state, status, tui
 from phonectl.buttons import DOWN, POWER, UP, Buttons
 from phonectl.config import Config
 from phonectl.panel import Panel
@@ -179,6 +179,45 @@ def test_first_volume_press_only_wakes(panel):
     press(panel, DOWN)
     press(panel, DOWN)
     assert panel.screen.brightness == 20
+
+
+def test_brightness_does_not_draw_but_keeps_the_display_on(panel):
+    press(panel, POWER)
+    panel.now["t"] += 1
+    panel.tick()                    # the second draw, with current values
+    panel.now["t"] += 0.5
+    panel.screen.lines = None
+    press(panel, UP)
+    assert panel.screen.brightness == 40 and panel.screen.lines is None
+    panel.now["t"] += 2
+    panel.tick()
+    assert panel.screen.lines       # the usual refresh goes on
+    panel.now["t"] += 57
+    panel.tick()
+    assert panel.screen.on          # the press started the time again
+    panel.now["t"] += 1
+    panel.tick()
+    assert not panel.screen.on
+
+
+def test_brightness_is_written_only_when_it_changes(tmp_path, monkeypatch):
+    light = tmp_path / "sys/class/backlight/panel"
+    light.mkdir(parents=True)
+    (light / "max_brightness").write_text("4095")
+    (light / "brightness").write_text("4095")
+    monkeypatch.setattr(hw, "ROOT", str(tmp_path))
+    written, write = [], hw.write
+    monkeypatch.setattr(hw, "write", lambda p, v: (written.append(p.split("/")[-1]), write(p, v)))
+    s = screen.Screen(tty=os.devnull)
+    s.power(True)
+    assert "brightness" in written and hw.read_int("/sys/class/backlight/panel/brightness") == 369
+    written.clear()
+    s.power(False)
+    s.power(True)
+    assert "brightness" not in written
+    s.step(10)
+    assert written.count("brightness") == 1
+    os.close(s.fd)
 
 
 def test_volume_up_held_runs_on_battery_only_during_a_countdown(panel):

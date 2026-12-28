@@ -1,4 +1,5 @@
 """The screens of the phone's display: values in, coloured text lines out."""
+import re
 import time
 
 from .power import last_seconds
@@ -14,29 +15,24 @@ SENSORS = (("cpu", "CPU"), ("pmic", "PMIC"), ("battery", "Bat"))
 
 
 # --- building blocks -------------------------------------------------------
+COLOUR = re.compile("\033[^m]*m")
+PIECES = re.compile("\033[^m]*m|[^\033]+")
+
+
 def plain_len(s):
-    n, i = 0, 0
-    while i < len(s):
-        if s[i] == "\033":
-            i = s.index("m", i) + 1
-        else:
-            n += 1
-            i += 1
-    return n
+    return len(COLOUR.sub("", s))
 
 
 def fit(s, width):
     """Cut to width without breaking colour codes, pad with spaces."""
-    out, n, i = [], 0, 0
-    while i < len(s) and n < width:
-        if s[i] == "\033":
-            j = s.index("m", i) + 1
-            out.append(s[i:j])
-            i = j
-        else:
-            out.append(s[i])
-            n += 1
-            i += 1
+    out, n = [], 0
+    for piece in PIECES.findall(s):
+        if n >= width:
+            break
+        if piece[0] != "\033":
+            piece = piece[:width - n]
+            n += len(piece)
+        out.append(piece)
     return "".join(out) + RESET + " " * (width - n)
 
 

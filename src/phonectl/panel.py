@@ -66,9 +66,13 @@ class Panel:
             # then instead of gaps, a second one soon after shows current values.
             self.first = True
         self.screen.power(True)
-        t = self.cfg["display.timeout"] if seconds is None else seconds
-        self.off_at = now + t if t else None
+        self.stay(seconds)
         self.next_draw = now
+
+    def stay(self, seconds=None):
+        """Start the time until the display goes off again."""
+        t = self.cfg["display.timeout"] if seconds is None else seconds
+        self.off_at = self.clock() + t if t else None
 
     def event(self, what):
         """Something happened without a button: show it for the usual time."""
@@ -138,7 +142,9 @@ class Panel:
             # the first press on a dark display only turns it on
             if self.screen.on:
                 self.screen.step(self.cfg["buttons.brightness_step"] * (1 if what == "up" else -1))
-            self.wake()
+                self.stay()             # the text does not show the brightness: no need to draw it
+            else:
+                self.wake()
         elif what == "maintenance" and not self.standby:
             active = bool(self.maintenance_state())
             log(f"both volume buttons: maintenance mode {'off' if active else 'on'}")

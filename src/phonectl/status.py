@@ -126,8 +126,10 @@ def disk(path="/"):
 def external_drives():
     n = 0
     for p in hw.paths("/sys/block/sd*"):
-        if "/usb" in os.path.realpath(hw.ROOT + p):
-            n += 1
+        try:
+            n += "/usb" in os.readlink(hw.ROOT + p)     # leads to the device
+        except OSError:
+            pass
     return n
 
 

@@ -4,3 +4,7 @@ ACTION=="add", SUBSYSTEM=="bluetooth", KERNEL=="hci[0-9]*", ENV{DEVTYPE}=="host"
 SUBSYSTEM=="video4linux", KERNEL=="video[0-9]*", GROUP="video", MODE="0660"
 # One recovery attempt per cable attachment, never on our own role changes.
 ACTION=="add", SUBSYSTEM=="typec", KERNEL=="port0-partner", TAG+="systemd", ENV{SYSTEMD_WANTS}+="phonectl-usb-reconnect.service"
+# Android's firmware partitions, more than 50. Without a file system systemd has no use
+# for them, but it would keep a unit for each of their names (/dev/disk/by-*/...) and
+# search files for all of them at every login and reload: seconds of processor time.
+SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", KERNELS=="c0c4000.mmc", ENV{ID_PART_ENTRY_SCHEME}=="gpt", ENV{ID_PART_ENTRY_NAME}!="userdata", ENV{ID_FS_USAGE}=="", ENV{SYSTEMD_READY}="0"

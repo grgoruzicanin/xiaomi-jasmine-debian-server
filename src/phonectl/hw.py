@@ -18,11 +18,19 @@ PORT_CURRENT = {"SDP": 500, "CDP": 1500, "DCP": 1500}
 
 
 def read(path, default=None):
+    # Dozens of these files are read every few seconds: without Python's file
+    # objects that takes a fraction of the processor time.
     try:
-        with open(ROOT + path, encoding="utf-8", errors="replace") as f:
-            return f.read().strip("\x00\n ")
+        fd = os.open(ROOT + path, os.O_RDONLY | os.O_CLOEXEC)
+        try:
+            data = b""
+            while chunk := os.read(fd, 65536):
+                data += chunk
+        finally:
+            os.close(fd)
     except OSError:
         return default
+    return data.decode("utf-8", "replace").strip("\x00\n ")
 
 
 def read_int(path, default=None):
