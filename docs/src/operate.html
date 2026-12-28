@@ -6,16 +6,18 @@
 <tr><td><kbd>Power</kbd>, short</td><td>Display on or off</td><td>With the cable connected: starts the server</td></tr>
 <tr><td><kbd>Power</kbd>, hold 3 s</td><td>Safe shutdown</td><td>Without the cable: starts the server (about 3 s)</td></tr>
 <tr><td><kbd>Volume up</kbd> / <kbd>down</kbd></td><td>Brightness. The first press only turns the display on.</td><td></td></tr>
+<tr><td><kbd>Volume up</kbd>, hold 3 s</td><td>During the shutdown countdown: run on battery, see <a href="power.html#loss">When the power fails</a></td><td></td></tr>
 <tr><td>Both volume buttons, hold 3 s</td><td>Maintenance mode on or off</td><td></td></tr>
 <tr><td><kbd>Power</kbd>, hold 15 s</td><td colspan="2">Forced restart by the hardware. Only if nothing else works.</td></tr>
 <tr><td><kbd>Volume down</kbd> + <kbd>Power</kbd>, hold</td><td colspan="2">Fastboot mode, for installation over USB. Press <kbd>Volume down</kbd> first and keep holding both for about 15 seconds, until <b>FASTBOOT</b> appears. This is part of the phone and cannot be changed; the server ignores the combination.</td></tr>
 </table></div>
 <h2 id="display">Display</h2>
-<p>The screen shows battery, charging state, temperatures, load, memory, storage, uptime, and the address and speed of each network. IPv6 addresses appear only when no network has IPv4. Yellow and red values need attention. During the last 99 seconds before a shutdown after a power failure it shows only the countdown and the battery. The display turns off after 60 seconds (<code>display.timeout</code>). It is for reading only; nobody can log in or type there.</p>
+<p>The screen shows battery, charging state, temperatures, load, memory, storage, uptime, and the address and speed of each network. IPv6 addresses appear only when no network has IPv4. Yellow and red values need attention. During the last 60 seconds before a shutdown after a power failure (<code>display.countdown</code>) it turns on, stays on and shows only the countdown and the battery. Otherwise the display turns off after 60 seconds (<code>display.timeout</code>). It is for reading only; nobody can log in or type there.</p>
 <p>Besides the buttons, these turn it on for the same time:</p>
 <ul>
 <li>a charger, cable or USB device is connected to or removed from the phone;</li>
 <li>external power has been gone for 10 seconds and the shutdown countdown is running, or the battery is nearly empty;</li>
+<li>the last 60 seconds of that countdown begin;</li>
 <li>the server shuts down because of power loss, an empty battery or heat;</li>
 <li>maintenance mode starts or ends.</li>
 </ul>
@@ -29,6 +31,7 @@
 <tr><td><code>sudo phonectl rollback</code></td><td>Undo the last kernel update or reinstallation</td></tr>
 <tr><td><code>sudo phonectl reinstall FILE</code></td><td>Install a release archive, see <a href="reinstall.html">Reinstall and update</a></td></tr>
 <tr><td><code>sudo phonectl maintenance on</code></td><td>Maintenance mode without the buttons</td></tr>
+<tr><td><code>sudo phonectl run-on-battery</code></td><td>Cancel the shutdown countdown until external power returns</td></tr>
 <tr><td><code>sudo phonectl fastboot</code></td><td>Restart into fastboot mode</td></tr>
 <tr><td><code>sudo phonectl-diag</code></td><td>Hardware test and report, see <a href="diagnostics.html">Tests and reports</a></td></tr>
 </table></div>

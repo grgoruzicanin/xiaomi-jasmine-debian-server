@@ -5,7 +5,8 @@ POWER, UP, DOWN = "power", "up", "down"
 
 class Buttons:
     """feed() takes key changes, poll() the time; both return gestures:
-    'tap' (power), 'shutdown', 'up', 'down', 'maintenance'."""
+    'tap' (power), 'shutdown', 'up', 'down', 'battery' (volume up held),
+    'maintenance'."""
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -50,6 +51,11 @@ class Buttons:
                 and UP not in self.down and DOWN not in self.down:
             self.used.add(POWER)
             out.append("shutdown")
+        t = self.down.get(UP)
+        if t is not None and UP not in self.used and now - t >= self.cfg["buttons.battery_hold"] \
+                and POWER not in self.down and DOWN not in self.down:
+            self.used.add(UP)
+            out.append("battery")
         return out
 
     def next_deadline(self):
@@ -59,4 +65,6 @@ class Buttons:
             t.append(self.both_at + self.cfg["buttons.maintenance_hold"])
         if POWER in self.down and POWER not in self.used:
             t.append(self.down[POWER] + self.cfg["buttons.long_press"])
+        if UP in self.down and UP not in self.used and POWER not in self.down:
+            t.append(self.down[UP] + self.cfg["buttons.battery_hold"])
         return min(t) if t else None

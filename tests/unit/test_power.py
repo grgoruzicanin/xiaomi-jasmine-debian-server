@@ -9,7 +9,9 @@ from simphone import Phone, simulate
 
 @pytest.fixture
 def cfg(tmp_path):
-    return Config(str(tmp_path / "none.conf"))
+    c = Config(str(tmp_path / "none.conf"))
+    c["power.shutdown_delay"] = 60
+    return c
 
 
 def test_charges_slowly_from_start_to_stop_then_holds(cfg):
@@ -124,6 +126,35 @@ def test_delay_zero_is_immediate(cfg):
     assert g.step(off, 0) is None
     assert g.step(reading(), 2) is None
     assert g.step(off, 5) == "power-loss"
+
+
+def test_run_on_battery_lasts_until_power_returns(cfg):
+    g = PowerGuard(cfg)
+    off = reading(external=False, current_ma=-400)
+    assert not g.run_on_battery()               # no countdown to cancel
+    g.step(reading(), 0)
+    g.step(off, 10)
+    assert g.run_on_battery() and g.remaining(20) is None
+    assert g.step(off, 10000) is None
+    assert g.step(reading(external=None), 10010) is None
+    low = reading(external=False, soc=10, current_ma=-400)
+    assert [g.step(low, t) for t in (10020, 10022, 10024)][-1] == "battery-empty"
+    g.step(reading(), 10030)
+    assert g.step(off, 10040) is None and g.remaining(10040) == 60
+    assert g.step(off, 10100) == "power-loss"
+
+
+def test_never_shuts_down_only_on_an_empty_battery(cfg):
+    cfg["power.shutdown_delay"] = "never"
+    g = PowerGuard(cfg)
+    off = reading(external=False, current_ma=-400)
+    g.step(reading(), 0)
+    assert g.step(off, 10) is None and g.step(off, 1e6) is None and g.remaining(1e6) is None
+    cfg["power.shutdown_delay"] = 60            # counts from now, not from the power failure
+    assert g.step(off, 1e6 + 1) is None and g.remaining(1e6 + 1) == 60
+    cfg["power.shutdown_delay"] = "never"
+    low = reading(external=False, soc=10, current_ma=-400)
+    assert [g.step(low, 1e6 + t) for t in (2, 4, 6)][-1] == "battery-empty"
 
 
 def test_empty_battery_beats_the_timer(cfg):

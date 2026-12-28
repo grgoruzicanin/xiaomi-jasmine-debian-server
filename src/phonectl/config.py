@@ -10,7 +10,8 @@ import os
 
 CONF = os.environ.get("PHONECTL_CONF", "/etc/phonectl/phonectl.conf")
 
-# section.key: (default, minimum, maximum) for numbers,
+# section.key: (default, minimum, maximum) for numbers, and optionally a word
+#              that is allowed instead of a number,
 #              (default, choices) for words, (default,) for booleans
 SPEC = {
     "battery.charge_start": (50, 15, 95),
@@ -19,7 +20,7 @@ SPEC = {
     "battery.charge_max_temp": (40.0, 20.0, 45.0),
     "battery.input_limit_max_ma": (2000, 500, 3000),
     "battery.firmware_backstop": (True,),
-    "power.shutdown_delay": (60, 0, 86400),
+    "power.shutdown_delay": (300, 0, 86400, "never"),
     "power.emergency_level": (10, 3, 50),
     "power.emergency_voltage_mv": (3300, 3000, 3600),
     "power.standby_after_poweroff": (True,),
@@ -32,9 +33,11 @@ SPEC = {
     "thermal.shutdown_after": (20, 5, 300),
     "thermal.restart_below": (40.0, 25.0, 45.0),
     "display.timeout": (60, 0, 86400),
+    "display.countdown": (60, 0, 3600),
     "display.brightness": (30, 10, 100),
     "display.refresh": (2, 1, 60),
     "buttons.long_press": (3.0, 1.0, 6.0),
+    "buttons.battery_hold": (3.0, 1.0, 6.0),
     "buttons.maintenance_hold": (3.0, 1.0, 10.0),
     "buttons.brightness_step": (10, 1, 50),
     "maintenance.usb_network": ("maintenance", ("maintenance", "always")),
@@ -114,10 +117,13 @@ def parse(name, raw):
         if raw not in spec[1]:
             raise ValueError(f"{name}: '{raw}' is not one of {', '.join(spec[1])}")
         return raw
+    word = spec[3] if len(spec) > 3 else None
+    if word and raw.lower() == word:
+        return word
     try:
         val = type(default)(raw)
     except ValueError:
-        raise ValueError(f"{name}: '{raw}' is not a number") from None
+        raise ValueError(f"{name}: '{raw}' is not a number{f' or {word}' if word else ''}") from None
     if not spec[1] <= val <= spec[2]:      # also rejects NaN
         raise ValueError(f"{name}: {raw} is outside {spec[1]}..{spec[2]}")
     return val

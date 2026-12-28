@@ -25,7 +25,7 @@ def settings():
             elif m := re.match(r"(\w+) = (\S+)\s*(?:#\s*(.*))?$", line):
                 spec = config.SPEC[f"{sec}.{m[1]}"]
                 rng = "yes, no" if isinstance(spec[0], bool) else ", ".join(spec[1]) if isinstance(spec[0], str) \
-                    else f"{spec[1]:g} to {spec[2]:g}"
+                    else f"{spec[1]:g} to {spec[2]:g}" + (f", {spec[3]}" if len(spec) > 3 else "")
                 rows.append(f"<tr><td><code>{sec}.{m[1]}</code></td><td>{m[2]}</td><td>{rng}</td>"
                             f"<td>{html.escape(m[3] or '')}</td></tr>")
     return ('<div class="table"><table><tr><th>Setting</th><th>Default</th><th>Allowed</th><th>Meaning</th></tr>'

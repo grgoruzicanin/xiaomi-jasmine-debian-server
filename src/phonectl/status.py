@@ -135,6 +135,15 @@ def uptime():
         return 0.0
 
 
+# powerd cancels its countdown on this signal
+RUN_ON_BATTERY = ("systemctl", "kill", "--kill-whom=main", "--signal=SIGUSR1", "phonectl-powerd.service")
+
+
+def counting_down():
+    p = state.get(state.RUN, "power.json")
+    return p.get("shutdown_at") is not None and not p.get("stopping")
+
+
 def collect(cpu, net):
     power = state.get(state.RUN, "power.json")
     if power.get("shutdown_at") is not None:    # powerd writes this only every few seconds

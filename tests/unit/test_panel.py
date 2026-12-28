@@ -47,6 +47,12 @@ def test_both_volume_buttons(cfg):
     assert names(play(Buttons(cfg), [(0, UP, 1), (.1, DOWN, 1), (1, DOWN, 0), (1.1, UP, 0)], 6)) == []
 
 
+def test_volume_up_held(cfg):
+    r = play(Buttons(cfg), [(0, UP, 1), (5, UP, 0)], 6)
+    assert names(r) == ["battery"] and 2.95 <= r[0][0] <= 3.05      # no brightness on release
+    assert names(play(Buttons(cfg), [(0, UP, 1), (1, DOWN, 1), (6, UP, 0), (6, DOWN, 0)], 7)) == ["maintenance"]
+
+
 def test_bootloader_combinations_do_nothing(cfg):
     for vol in (UP, DOWN):
         ev = [(0, vol, 1), (.1, POWER, 1), (8, POWER, 0), (8.1, vol, 0)]
@@ -175,6 +181,20 @@ def test_first_volume_press_only_wakes(panel):
     assert panel.screen.brightness == 20
 
 
+def test_volume_up_held_runs_on_battery_only_during_a_countdown(panel):
+    kill = "systemctl kill --kill-whom=main --signal=SIGUSR1 phonectl-powerd.service"
+    panel.wake()
+    press(panel, UP, 4)
+    assert not panel.ran and panel.screen.brightness == 40
+    state.put(state.RUN, "power.json", {"shutdown_at": 100.0, "stopping": "power-loss"})
+    press(panel, UP, 4)
+    assert not panel.ran
+    state.put(state.RUN, "power.json", {"shutdown_at": 100.0, "stopping": None})
+    panel.sleep()
+    press(panel, UP, 4)
+    assert panel.ran == [kill] and panel.screen.on and panel.screen.brightness == 50
+
+
 def test_long_press_shuts_down_once(panel):
     press(panel, POWER, 5)
     press(panel, POWER, 5)
@@ -267,7 +287,10 @@ def test_countdown(cfg):
     assert "Off in 42s" in near and "NETWORK" not in near
     far = text(tui.render(on_battery(shutdown_in=758), cfg, 31, 35))
     assert "Off in 12m 38s" in far and "NETWORK" in far
+    assert all("Run on battery" in x and "Hold Vol+ 3s" in x for x in (near, far))
+    assert "Run on battery" not in text(tui.render(on_battery(shutdown_in=None), cfg, 31, 35))
     terminal = text(tui.render(on_battery(shutdown_in=42), cfg, 60))
+    assert "sudo phonectl run-on-battery" in terminal
     assert "Off in 42s" in terminal and "NETWORK" in terminal and "Hold" not in terminal
 
 
@@ -353,6 +376,36 @@ def test_countdown_is_drawn_every_second(panel, monkeypatch):
     monkeypatch.setattr(status, "collect", lambda cpu, net: on_battery(shutdown_in=42))
     panel.wake()
     assert panel.tick() == 1
+
+
+def test_large_countdown_starts_as_configured(cfg):
+    def large(left):
+        return "NETWORK" not in text(tui.render(on_battery(shutdown_in=left), cfg, 31, 35))
+    assert large(60) and not large(61)
+    cfg["display.countdown"] = 120
+    assert large(120) and not large(121)
+    assert "Off in 1m 30s" in text(tui.render(on_battery(shutdown_in=90), cfg, 31, 35))
+    cfg["display.countdown"] = 0
+    assert not large(5) and not large(0)
+
+
+def test_display_stays_on_for_the_last_seconds(panel, monkeypatch):
+    def until(t):
+        while panel.now["t"] < t:
+            panel.now["t"] += max(panel.tick() or 1, 0.001)
+    panel.cfg["display.timeout"] = 20
+    monkeypatch.setattr(status, "collect", lambda cpu, net: on_battery(shutdown_in=int(60 - panel.now["t"])))
+    panel.event(screen.ALERT)
+    until(55)
+    assert panel.screen.on
+    monkeypatch.setattr(status, "collect", lambda cpu, net: SAMPLE)     # power is back
+    until(60)
+    assert not panel.screen.on
+    monkeypatch.setattr(status, "collect", lambda cpu, net: on_battery(shutdown_in=30))
+    panel.wake()
+    panel.tick()
+    press(panel, POWER)
+    assert not panel.screen.on              # the button still works
 
 
 def maintenance(cfg, **changes):

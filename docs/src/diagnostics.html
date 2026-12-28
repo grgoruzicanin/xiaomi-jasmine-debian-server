@@ -23,7 +23,8 @@
 <h3>Power failure</h3>
 <ol>
 <li>With the display off, pull the cable. The display turns on at once and counts down. Connect it after 20 seconds: the countdown ends, the server keeps running and the display turns off after 60 seconds.</li>
-<li>Pull it again and leave it. After 60 seconds the phone shuts down.</li>
+<li>Pull it again and hold <kbd>Volume up</kbd> for 3 seconds: the countdown ends and the status screen shows “On battery”. Connect the cable.</li>
+<li>Pull it again and leave it. After 5 minutes the phone shuts down.</li>
 <li>Connect the cable: the phone starts by itself. Log in, then check <code>journalctl -b -1 -u phonectl-powerd -n 20</code>.</li>
 <li>Pull the cable, and connect it again while “Shutting down” is visible: the phone restarts.</li>
 </ol>

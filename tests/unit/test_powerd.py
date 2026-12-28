@@ -5,7 +5,7 @@ import signal
 import time
 
 import pytest
-from phonectl import hw, power, powerd, standby, state
+from phonectl import hw, power, powerd, standby, state, status
 from phonectl.config import Config
 from phonectl.screen import ALERT, CABLE
 
@@ -82,7 +82,9 @@ class Runner:
 
 @pytest.fixture
 def r(phone, tmp_path):
-    return Runner(phone, Config(str(tmp_path / "none")))
+    cfg = Config(str(tmp_path / "none"))
+    cfg["power.shutdown_delay"] = 60
+    return Runner(phone, cfg)
 
 
 def test_hold_and_backstop(phone, r):
@@ -189,6 +191,64 @@ def test_power_loss_and_return(phone, r):
     assert r.reasons == ["power-loss"]
     r.run(30)
     assert r.reasons == ["power-loss"]      # asked once
+
+
+def test_run_on_battery(phone, r):
+    r.run(10)
+    phone.usb["online"] = 0
+    r.run(30)
+    r.d.run_on_battery()
+    r.run(5)
+    assert not status.counting_down()
+    r.d = powerd.Daemon(r.d.cfg, shutdown=r.reasons.append, clock=lambda: r.t, wake=r.wake)
+    r.run(600)                              # also after a restart of the daemon
+    assert not r.reasons
+    phone.usb["online"] = 1
+    r.run(10)
+    phone.usb["online"] = 0
+    r.run(5)
+    assert status.counting_down()
+    r.run(61)
+    assert r.reasons == ["power-loss"]
+    r.d.run_on_battery()                    # too late
+    r.run(5)
+    assert not status.counting_down() and state.get(state.RUN, "power.json")["stopping"] == "power-loss"
+
+
+def test_heat_shuts_down_when_running_on_battery(phone, r):
+    r.run(10)
+    phone.usb["online"] = 0
+    r.run(10)
+    r.d.run_on_battery()
+    phone.cpu = 103000
+    r.run(40)
+    assert r.reasons == ["overheat"]
+
+
+def test_last_seconds_wake_the_display_again(phone, r):
+    r.d.cfg["power.shutdown_delay"] = 300
+    phone.bat["current_now"] = -300000
+    r.run(10)
+    phone.usb["online"] = 0
+    r.run(320)
+    assert r.kinds == [CABLE, ALERT, ALERT, ALERT] and r.reasons == ["power-loss"]
+    assert 58 <= r.woken[2]["shutdown_in"] <= 60 and r.woken[3]["stopping"]
+
+
+def test_last_seconds_can_be_turned_off(phone, r):
+    r.d.cfg["power.shutdown_delay"], r.d.cfg["display.countdown"] = 300, 0
+    r.run(10)
+    phone.usb["online"] = 0
+    r.run(320)
+    assert r.kinds == [CABLE, ALERT, ALERT] and r.reasons == ["power-loss"]
+
+
+def test_never_causes_no_countdown_alert(phone, r):
+    r.d.cfg["power.shutdown_delay"] = "never"
+    r.run(10)
+    phone.usb["online"] = 0
+    r.run(600)
+    assert r.kinds == [CABLE] and not r.reasons
 
 
 def test_cable_changes_wake_the_display(phone, r):

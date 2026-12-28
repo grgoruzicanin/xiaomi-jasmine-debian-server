@@ -15,6 +15,7 @@ import time
 from . import hw, state, status, tui
 from .buttons import DOWN, POWER, UP, Buttons
 from .config import Config
+from .power import last_seconds
 from .screen import CABLE, Screen, listen
 
 KEYS = {116: POWER, 115: UP, 114: DOWN}
@@ -52,6 +53,7 @@ class Panel:
         self.off_at = None
         self.next_draw = 0.0
         self.counting = False       # a countdown is on the display
+        self.last_seconds = False   # and nothing else: it stays on until the end
         self.stopping = False
         self.events = []            # when cable changes turned the display on
 
@@ -90,7 +92,7 @@ class Panel:
         self.screen.check()
         w, h = self.screen.size()
         m = self.maintenance_state()
-        self.counting = False
+        self.counting = self.last_seconds = False
         if self.stopping:
             lines = tui.shutting_down(w, h)
         elif self.standby:
@@ -104,7 +106,8 @@ class Panel:
             lines = tui.maintenance(m, self.cfg, w, h)
         else:
             s = status.collect(self.cpu, self.net)
-            self.counting = s["power"].get("shutdown_in") is not None
+            left = s["power"].get("shutdown_in")
+            self.counting, self.last_seconds = left is not None, last_seconds(left, self.cfg)
             lines = tui.render(s, self.cfg, w, h)
         self.screen.draw(lines)
 
@@ -112,6 +115,13 @@ class Panel:
     def act(self, what):
         if self.stopping:
             return
+        if what == "battery":
+            if not self.standby and status.counting_down():
+                log("volume up held: running on battery")
+                self.run(*status.RUN_ON_BATTERY)
+                self.wake()
+                return
+            what = "up"             # held for no reason: an ordinary press
         if what == "tap":
             if self.standby:
                 log("power button: starting the server")
@@ -148,7 +158,10 @@ class Panel:
         for g in self.buttons.poll(now):
             self.act(g)
         if self.off_at is not None and now >= self.off_at and not self.stopping:
-            self.sleep()
+            if self.screen.on and self.last_seconds:
+                self.off_at = now + 1
+            else:
+                self.sleep()
         if self.screen.on and now >= self.next_draw:
             self.draw()
             self.next_draw = now + (1 if self.counting else self.cfg["display.refresh"])

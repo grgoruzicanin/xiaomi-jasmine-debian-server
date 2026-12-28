@@ -17,15 +17,19 @@ sudo phonectl set battery.charge_current_ma 300</code></pre>
 <tr><th>Situation</th><th>What happens</th></tr>
 <tr><td>Started on battery</td><td>No countdown. Low-battery and heat protection still apply.</td></tr>
 <tr><td>External power is lost</td><td>The battery takes over without interruption. The display turns on and shows a countdown.</td></tr>
-<tr><td>Back within 60 seconds</td><td>The countdown is cancelled.</td></tr>
-<tr><td>Still gone after 60 seconds</td><td>Safe shutdown.</td></tr>
+<tr><td>Back within 5 minutes</td><td>The countdown is cancelled.</td></tr>
+<tr><td>Still gone after 5 minutes</td><td>Safe shutdown.</td></tr>
+<tr><td><kbd>Volume up</kbd> held for 3 seconds during the countdown</td><td>The countdown is cancelled and the server runs on battery, as if it had been started that way. This applies until external power returns; the next power failure counts down again.</td></tr>
 <tr><td>Battery at 10 % or below 3.3 V</td><td>Safe shutdown at once, whatever the countdown says.</td></tr>
 <tr><td>Power returns during the shutdown</td><td>The phone restarts instead of switching off.</td></tr>
 <tr><td>Power returns after the shutdown</td><td>The phone starts by itself. If the battery was empty, it first charges to 15 %.</td></tr>
 <tr><td>Crash or frozen kernel</td><td>Restart after 10 seconds. See <a href="limits.html#watchdog">watchdog</a>.</td></tr>
 </table></div>
 <pre><code>sudo phonectl set power.shutdown_delay 600     # stay on for 10 minutes
+sudo phonectl set power.shutdown_delay never   # no countdown, run until the battery is low
+sudo phonectl run-on-battery                   # cancel a running countdown, like the button
 sudo phonectl set power.emergency_level 20</code></pre>
+<p>The shutdowns for a low battery and for heat always stay active, also with <code>never</code> and after cancelling a countdown.</p>
 <h2 id="off">Switching it off on purpose</h2>
 <p>Hold <kbd>Power</kbd> for 3 seconds, or run <code>sudo poweroff</code>. The server then stays off, also when the cable is disconnected and connected again.</p>
 <p>While the cable is connected, a phone cannot be completely off: the bootloader always starts a small charging system. Here that is an <b>off mode</b> without network or logins and with a dark display, using two processor cores to look after the battery. A short press on <kbd>Power</kbd> starts the server. Without the cable the phone is really off.</p>

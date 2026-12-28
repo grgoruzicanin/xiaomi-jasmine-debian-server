@@ -108,6 +108,25 @@ def cmd_maintenance(a):
     subprocess.run(["systemctl", "start" if a.state == "on" else "stop", "phonectl-maintenance.service"], check=True)
 
 
+def cmd_run_on_battery(a):
+    if not status.counting_down():
+        fail("no shutdown countdown is running")
+    subprocess.run(status.RUN_ON_BATTERY, check=True)
+    for _ in range(50):
+        time.sleep(0.1)
+        if not status.counting_down():
+            break
+    p = state.get(state.RUN, "power.json")
+    if p.get("stopping"):
+        fail("too late, the server is already shutting down")
+    if status.counting_down():
+        fail("the countdown is still running, see: journalctl -u phonectl-powerd")
+    if p.get("battery", {}).get("external"):
+        print("external power is back, the countdown has ended")
+    else:
+        print(f"running on battery, shuts down at {config.Config()['power.emergency_level']} %")
+
+
 def cmd_fastboot(a):
     print("restarting into the bootloader (fastboot)")
     subprocess.run(["systemctl", "reboot", "--reboot-argument=bootloader"], check=True)
@@ -139,6 +158,7 @@ def main():
     add("rollback", cmd_rollback, "undo the last kernel update or reinstallation")
     add("maintenance", cmd_maintenance, "USB network and instructions on the display") \
         .add_argument("state", choices=("on", "off"))
+    add("run-on-battery", cmd_run_on_battery, "cancel the shutdown countdown until external power returns")
     add("fastboot", cmd_fastboot, "restart into the bootloader for a USB installation")
     add("boot-image", cmd_boot_image, "(used by update-initramfs) install a kernel on trial").add_argument("version")
     a = p.parse_args()

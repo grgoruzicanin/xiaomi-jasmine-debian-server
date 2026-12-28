@@ -12,7 +12,7 @@ def conf(tmp_path, text):
 def test_defaults_match_the_requirements(tmp_path):
     c = Config(str(tmp_path / "x"))
     assert (c["battery.charge_start"], c["battery.charge_stop"]) == (50, 70)
-    assert c["power.shutdown_delay"] == 60 and c["power.emergency_level"] == 10
+    assert c["power.shutdown_delay"] == 300 and c["power.emergency_level"] == 10
     assert c["display.timeout"] == 60 and not c.problems
 
 
@@ -38,6 +38,16 @@ def test_values_and_comments(tmp_path):
 def test_bad_values_fall_back(tmp_path, line):
     c = conf(tmp_path, f"[battery]\n{line}\n")
     assert c["battery.charge_stop"] == 70 and len(c.problems) == 1
+
+
+def test_a_word_instead_of_a_number(tmp_path):
+    p = str(tmp_path / "c.conf")
+    save({"power.shutdown_delay": "Never"}, p)
+    assert Config(p)["power.shutdown_delay"] == "never" and not Config(p).problems
+    with pytest.raises(ValueError, match="not a number or never"):
+        config.parse("power.shutdown_delay", "always")
+    with pytest.raises(ValueError):
+        config.parse("display.timeout", "never")
 
 
 def test_contradictions_fall_back_together(tmp_path):

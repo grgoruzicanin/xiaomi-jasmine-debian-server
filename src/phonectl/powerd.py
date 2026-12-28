@@ -8,7 +8,7 @@ import os
 
 from . import hw, state
 from .config import Config
-from .power import CHARGE, FIRMWARE, RECOVERY_MA, ChargeControl, PowerGuard, ThermalGuard, charge_voltage
+from .power import CHARGE, FIRMWARE, RECOVERY_MA, ChargeControl, PowerGuard, ThermalGuard, charge_voltage, last_seconds
 from .screen import ALERT, CABLE, wake
 
 try:
@@ -82,6 +82,11 @@ class Daemon:
         cable = hw.cable()
         return cable is not None and cable != self.cable
 
+    def run_on_battery(self):
+        """Asked for with the volume button or `phonectl run-on-battery`."""
+        if not self.stopping and self.power.run_on_battery():
+            log("countdown cancelled: running on battery until external power returns")
+
     def firmware_ready(self):
         external = hw.battery()["external"]
         if external:
@@ -150,6 +155,16 @@ class Daemon:
             self.wake(show)
         if stop:
             self.shutdown(reason)
+        return self.pace(b, left)
+
+    def pace(self, b, left):
+        """Seconds until the next round."""
+        wait = self.interval(b)
+        if left is not None and left > self.cfg["display.countdown"]:     # turn the display on in time
+            wait = min(wait, max(0.1, left - self.cfg["display.countdown"]))
+        return wait
+
+    def interval(self, b):
         if self.charge.mode in (CHARGE, FIRMWARE) and self.level == 0:
             return 4.0
         steady = b["external"] and abs(b["current_ma"] or 0) < 80 and self.level == 0
@@ -168,6 +183,8 @@ class Daemon:
         due = set()
         if self.power.lost_at is not None:
             due.add("countdown")
+            if last_seconds(self.power.remaining(now), self.cfg):
+                due.add("last seconds")
         if b["soc"] is not None and b["soc"] <= self.cfg["power.emergency_level"] + 5:
             due.add("low")              # last chance to connect a charger
         new = due - self.warned
@@ -216,7 +233,7 @@ def main():
     d = Daemon(cfg)
     # Signals are waited for instead of handled: they end the pause between two
     # rounds at once. In between only messages from the kernel wake us up.
-    signals = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
+    signals = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGUSR1}
     signal.pthread_sigmask(signal.SIG_BLOCK, signals | {signal.SIGIO})
     stop = False
     # The charger driver needs a few seconds after boot
@@ -225,7 +242,7 @@ def main():
             break
         notify("STATUS=waiting for the charger")
         got = signal.sigtimedwait(signals, 1)
-        if got and got.si_signo != signal.SIGHUP:
+        if got and got.si_signo in (signal.SIGTERM, signal.SIGINT):
             return 0
     else:
         log("the charger does not answer; it works by itself")
@@ -249,6 +266,8 @@ def main():
                 cfg.clear()
                 cfg.update(new)
                 log("configuration reloaded")
+            elif got and got.si_signo == signal.SIGUSR1:
+                d.run_on_battery()
             elif got:
                 stop = True
     finally:

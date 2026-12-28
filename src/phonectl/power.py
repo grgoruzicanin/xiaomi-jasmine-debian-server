@@ -78,6 +78,14 @@ class PowerGuard:
         self.armed = True
         self.lost_at = None
 
+    def run_on_battery(self):
+        """Cancel the countdown, as if started on battery: the next one needs
+        external power first. Returns whether there was one."""
+        if self.lost_at is None:
+            return False
+        self.armed, self.lost_at = False, None
+        return True
+
     def step(self, b, now):
         cfg, ext = self.cfg, b["external"]
         soc, ma, mv = b["soc"], b["current_ma"], b["voltage_mv"]
@@ -97,6 +105,11 @@ class PowerGuard:
         else:
             self.low, self.low_since = 0, None
 
+        if cfg["power.shutdown_delay"] == "never":
+            self.lost_at = None     # a delay set later counts from then on
+            if ext:
+                self.connected()
+            return None
         if ext is None:             # firmware silent: keep a running timer
             return self._expired(now)
         if ext:
@@ -112,9 +125,14 @@ class PowerGuard:
         return "power-loss" if left is not None and left <= 0 else None
 
     def remaining(self, now):
-        if self.lost_at is None:
+        if self.lost_at is None or self.cfg["power.shutdown_delay"] == "never":
             return None
         return max(0.0, self.lost_at + self.cfg["power.shutdown_delay"] - now)
+
+
+def last_seconds(left, cfg):
+    """Is the shutdown so close that the display shows nothing but the countdown?"""
+    return left is not None and cfg["display.countdown"] > 0 and left <= cfg["display.countdown"]
 
 
 class ThermalGuard:

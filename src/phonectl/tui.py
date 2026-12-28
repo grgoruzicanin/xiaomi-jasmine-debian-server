@@ -1,6 +1,8 @@
 """The screens of the phone's display: values in, coloured text lines out."""
 import time
 
+from .power import last_seconds
+
 RESET, BOLD, GREY = "\033[0m", "\033[1m", "\033[90m"
 RED, GREEN, YELLOW, CYAN = "\033[91m", "\033[92m", "\033[93m", "\033[96m"
 ON_RED, ON_ORANGE, ON_CYAN = "\033[1;37;41m", "\033[1;37;43m", "\033[30;46m"
@@ -9,7 +11,6 @@ MODES = {"charge": "Charging slowly", "hold": "Holding charge", "firmware": "Fir
          "battery": "On battery", "unknown": "No charger data"}
 ALARMS = {"power-loss": "POWER LOST", "battery-empty": "LOW BATTERY", "overheat": "OVERHEATING"}
 SENSORS = (("cpu", "CPU"), ("pmic", "PMIC"), ("battery", "Bat"))
-FOCUS = 100         # seconds: from here on only the countdown matters
 
 
 # --- building blocks -------------------------------------------------------
@@ -151,8 +152,9 @@ def reserve(cfg):
     return f"{cfg['power.emergency_level'] + 5}%"
 
 
-def hints(cfg, width, volume="Maintenance"):
-    return [rule(width),
+def hints(cfg, width, volume="Maintenance", counting=False):
+    battery = [pair("Run on battery", ink(f"Hold Vol+ {cfg['buttons.battery_hold']:g}s", YELLOW), width)]
+    return [rule(width), *(battery if counting else []),
             pair(volume, ink(f"Hold both Vol {cfg['buttons.maintenance_hold']:g}s"), width),
             pair("Shut down", ink(f"Hold Power {cfg['buttons.long_press']:g}s"), width)]
 
@@ -171,13 +173,15 @@ def render(s, cfg, width, height=None):
     if p.get("stopping"):
         title, what = ALARMS[p["stopping"]], "Shutting down"
     elif left is not None:
-        title, what = ALARMS["power-loss"], f"Off in {f'{left}s' if left < FOCUS else duration(left)}"
-    if title and not terminal and (p.get("stopping") or left < FOCUS):
+        title, what = ALARMS["power-loss"], f"Off in {f'{left}s' if left < 60 else duration(left)}"
+    if title and not terminal and (p.get("stopping") or last_seconds(left, cfg)):
         block = [badge(title, ON_RED), "", ink(what, RED), "", *alarm(s, cfg)]
-        return middle(block, width, height, out, [] if p.get("stopping") else hints(cfg, width))
+        return middle(block, width, height, out, [] if p.get("stopping") else hints(cfg, width, counting=True))
     if title:
         out += [pair(badge(title, ON_RED), ink(what, RED), width)]
         out += ["" if p.get("stopping") else ink("Reconnect power to stay on."), ""]
+        if terminal and not p.get("stopping"):
+            out[-1:] = ["Or: sudo phonectl run-on-battery", ""]
 
     out += [section("POWER", width), *battery_rows(s, cfg, width)]
     cells = [f"{label} {temperature(key, s['temps'].get(key), cfg)}" for key, label in SENSORS]
@@ -191,7 +195,7 @@ def render(s, cfg, width, height=None):
     out += ["", section("NETWORK", width)]
     if terminal:
         return [fit(x, width) for x in out + network_rows(s["networks"], cfg, width)]
-    foot = hints(cfg, width)
+    foot = hints(cfg, width, counting=left is not None and not p.get("stopping"))
     if s.get("trial"):
         foot.insert(0, pair("New system", ink(f"On trial, slot {(s.get('slot') or '?').upper()}", YELLOW), width))
     if s.get("usb_closing"):        # maintenance mode has ended, a login over USB has not
