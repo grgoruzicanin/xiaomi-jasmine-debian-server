@@ -14,34 +14,37 @@ except ImportError:             # tests on other systems
 SHOWN_NET = ("wl", "en", "eth", "usb", "ww", "rmnet", "wg", "tailscale")
 
 
+SHORTEST = 0.4      # s between samples; draws in quick succession repeat the last result
+
+
 class CpuMeter:
-    def __init__(self):
-        self.last = None
+    """Load since the last call, None until there are two samples to compare."""
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.at = self.last = self.result = None
 
     def percent(self):
+        now = self.clock()
+        if self.at is not None and now - self.at < SHORTEST:
+            return self.result
+        self.at = now
         v = [int(x) for x in (hw.read("/proc/stat", "") or "cpu 0 0 0 0 0").split("\n")[0].split()[1:]]
         idle, total = v[3] + (v[4] if len(v) > 4 else 0), sum(v[:8])
         last, self.last = self.last, (idle, total)
-        if not last or total <= last[1]:
-            return None
-        return 100.0 * (1 - (idle - last[0]) / (total - last[1]))
+        self.result = 100.0 * (1 - (idle - last[0]) / (total - last[1])) if last and total > last[1] else None
+        return self.result
 
 
 class NetMeter:
     """Adds rx_rate and tx_rate, bytes per second, to the interfaces: the change
     since the last call, None until there are two samples to compare."""
-    SHORTEST = 0.4      # s; draws in quick succession repeat the last result
-
     def __init__(self, clock=time.monotonic):
         self.clock = clock
-        self.reset()
-
-    def reset(self):
         self.at, self.last, self.rates = None, {}, {}
 
     def measure(self, nets):
         now = self.clock()
-        if self.at is None or now - self.at >= self.SHORTEST:
+        if self.at is None or now - self.at >= SHORTEST:
             self.rates = {}
             for n in nets:
                 old = self.last.get(n["name"])

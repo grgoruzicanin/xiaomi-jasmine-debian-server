@@ -52,6 +52,7 @@ class Panel:
         self.standby = standby
         self.off_at = None
         self.next_draw = 0.0
+        self.first = False          # the next draw is the first one since the display was off
         self.counting = False       # a countdown is on the display
         self.last_seconds = False   # and nothing else: it stays on until the end
         self.stopping = False
@@ -61,8 +62,9 @@ class Panel:
     def wake(self, seconds=None):
         now = self.clock()
         if not self.screen.on:
-            self.cpu.percent()          # start of the first measuring interval
-            self.net.reset()
+            # The meters keep their last sample: the first draw shows the average since
+            # then instead of gaps, a second one soon after shows current values.
+            self.first = True
         self.screen.power(True)
         t = self.cfg["display.timeout"] if seconds is None else seconds
         self.off_at = now + t if t else None
@@ -101,8 +103,9 @@ class Panel:
         elif m:
             if m.get("until"):
                 m["remaining"] = max(0, m["until"] - time.time())
-            self.net.reset()            # no rates on this screen: measure anew afterwards
             m["networks"] = status.networks()
+            self.cpu.percent()          # not on this screen, but current when the status is back
+            self.net.measure(m["networks"])
             lines = tui.maintenance(m, self.cfg, w, h)
         else:
             s = status.collect(self.cpu, self.net)
@@ -164,7 +167,8 @@ class Panel:
                 self.sleep()
         if self.screen.on and now >= self.next_draw:
             self.draw()
-            self.next_draw = now + (1 if self.counting else self.cfg["display.refresh"])
+            self.next_draw = now + (1 if self.counting or self.first else self.cfg["display.refresh"])
+            self.first = False
         due = [t for t in (self.buttons.next_deadline(), self.off_at, self.next_draw if self.screen.on else None)
                if t is not None]
         return max(0.0, min(due) - self.clock()) if due else None

@@ -356,10 +356,55 @@ def test_rates():
     assert at(4, 5000, 100) == (0, 0)
     assert at(6, 10) == (None, None)                # new counters
     assert at(8, 20, up=False) == (None, None) and at(10, 30) == (None, None)       # was down in between
-    m.reset()
-    assert at(12, 40) == (None, None)
+    assert at(3610, 36030) == (10, 0)               # the display was off for an hour
     assert [tui.rate(v) for v in (None, 0, 999.6, 840e3, 12.4e6, 99.96e6, 999.6e6)] == \
         ["--", "0 B/s", "1 kB/s", "840 kB/s", "12.4 MB/s", "100 MB/s", "1.0 GB/s"]
+
+
+def test_cpu_load(monkeypatch):
+    now, stat = [0.0], [""]
+    monkeypatch.setattr(status.hw, "read", lambda *_: stat[0])
+    m = status.CpuMeter(clock=lambda: now[0])
+
+    def at(t, busy, idle):
+        now[0], stat[0] = t, f"cpu {busy} 0 0 {idle} 0 0 0 0"
+        return m.percent()
+    assert at(0, 0, 0) is None
+    assert at(2, 50, 150) == 25
+    assert at(2.1, 60, 150) == 25                   # too soon: mostly the work of drawing
+    assert round(at(3602, 150, 1050)) == 10                # the display was off for an hour
+
+
+def test_values_survive_a_dark_display(panel, monkeypatch):
+    t = panel.now
+    net = lambda: [{"name": "eth0", "up": True, "rx": int(t["t"] * 100), "tx": 0}]
+    seen = []
+    monkeypatch.setattr(status, "networks", net)
+
+    def collect(cpu, meter):
+        n = net()
+        meter.measure(n)
+        seen.append(n[0]["rx_rate"])
+        return SAMPLE
+    monkeypatch.setattr(status, "collect", collect)
+    panel.net.clock = panel.cpu.clock = panel.clock
+    panel.wake()
+    assert panel.tick() == 1                        # nothing to compare yet: again soon
+    t["t"] += 1
+    assert panel.tick() == 2 and seen == [None, 100]
+    panel.sleep()
+    assert panel.tick() is None                     # no work in the dark
+    t["t"] += 3600
+    panel.wake()
+    assert panel.tick() == 1 and seen[2:] == [100]
+    t["t"] += 1
+    assert panel.tick() == 2 and len(seen) == 4
+    # maintenance mode has no rates on its screen, but keeps measuring
+    monkeypatch.setattr(panel, "maintenance_state", lambda: {"until": None})
+    monkeypatch.setattr(tui, "maintenance", lambda *_: [])
+    t["t"] += 2
+    panel.tick()
+    assert panel.net.at == t["t"] and len(seen) == 4
 
 
 def test_countdown_is_live(monkeypatch):
@@ -372,6 +417,8 @@ def test_countdown_is_live(monkeypatch):
 
 def test_countdown_is_drawn_every_second(panel, monkeypatch):
     panel.wake()
+    panel.tick()
+    panel.now["t"] += 1
     assert panel.tick() == 2
     monkeypatch.setattr(status, "collect", lambda cpu, net: on_battery(shutdown_in=42))
     panel.wake()
