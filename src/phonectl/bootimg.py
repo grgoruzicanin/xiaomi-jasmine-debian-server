@@ -1,6 +1,7 @@
 """Android boot image, header version 0, as this phone's bootloader wants it."""
 import hashlib
 import struct
+import zlib
 
 from . import device
 
@@ -67,6 +68,20 @@ def parse(data):
     out["kernel"], out["dtb"] = split(parts[0])
     out["ramdisk"] = parts[1]
     return out
+
+
+def unpacks(kernel):
+    """Can the compressed kernel be unpacked completely? The bootloader may stop in
+    fastboot if not, instead of going back to the other slot by itself."""
+    z = zlib.decompressobj(31)      # gzip, with its checksum; a DTB may follow
+    try:
+        while kernel and not z.eof:
+            z.decompress(kernel, 1 << 20)
+            kernel = z.unconsumed_tail
+        z.flush()
+    except zlib.error:
+        return False
+    return z.eof
 
 
 def image_id(cmdline):

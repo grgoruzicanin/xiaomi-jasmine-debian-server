@@ -141,6 +141,8 @@ class Slots:
         new_id = bootimg.image_id(new["cmdline"])
         if not new["ok"] or not new_id:
             raise SlotError("not a boot image of this project")
+        if not bootimg.unpacks(new["kernel"]):
+            raise SlotError("the kernel in this boot image is damaged")
         if waiting:                     # not booted yet: only the new image changes
             good = self.read_image(self.alt)
             if hashlib.sha256(good).hexdigest() != s["good_sha"]:

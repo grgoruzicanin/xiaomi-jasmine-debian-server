@@ -226,6 +226,20 @@ def test_refusals(phone):
         phone.slots().start_trial(image("1.0.v3"), "@a")
 
 
+def test_kernel_that_cannot_be_unpacked(phone):
+    good = gzip.compress(os.urandom(200000))
+    assert bootimg.unpacks(good) and bootimg.unpacks(good + test_boot.DTB)
+    middle = good[:90000] + bytes(4096) + good[94096:]
+    files = [p for p in sorted(phone.tmp.iterdir()) if p.name != "mountinfo"]
+    before = [p.read_bytes() for p in files]
+    for bad in (middle, good[:-9], good[:2] + b"no kernel"):
+        assert not bootimg.unpacks(bad)
+        img = bootimg.build(bad, b"initrd", test_boot.DTB, "phonectl.image=1.0.v2")
+        with pytest.raises(slots.SlotError, match="damaged"):
+            phone.slots().start_trial(img, "@b")
+    assert before == [p.read_bytes() for p in files]
+
+
 def test_image_rebuilt_before_the_first_boot(phone):
     """apt may rebuild the initramfs several times in one upgrade"""
     for v in ("1.0.v2", "1.0.v3", "1.0.v4"):
