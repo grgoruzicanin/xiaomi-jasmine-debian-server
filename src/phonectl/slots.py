@@ -261,6 +261,9 @@ def opened(wait=20):
                 if time.monotonic() >= end:
                     raise SlotError("another update is running") from None
                 time.sleep(0.1)
+        # After the last change udev reads the partition table again, and the boot
+        # partitions are gone for a moment. Wait until they are back.
+        subprocess.run(["udevadm", "settle", "--timeout=10"], check=False)
         with top_level():
             s = Slots()
             with open(s.table.path, "rb") as disk:
