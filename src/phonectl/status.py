@@ -11,7 +11,7 @@ try:
 except ImportError:             # tests on other systems
     fcntl = None
 
-SHOWN_NET = ("wl", "en", "eth", "usb", "ww", "rmnet", "wg", "tailscale")
+SHOWN_NET = ("wl", "en", "eth", "usb", "ww", "rmnet", "qmap", "bnep", "wg", "tailscale")
 
 
 SHORTEST = 0.4      # s between samples; draws in quick succession repeat the last result

@@ -576,3 +576,12 @@ def test_font_is_restored_after_a_console_reset(monkeypatch):
     s.check()
     s.check()
     assert len(setups) == 1
+
+
+def test_networks_shown(tmp_path, monkeypatch):
+    for name in ("lo", "wlan0", "qmapmux0.0", "rmnet_ipa0", "bnep0", "docker0"):
+        (tmp_path / "sys/class/net" / name / "statistics").mkdir(parents=True)
+        (tmp_path / "sys/class/net" / name / "operstate").write_text("unknown\n")
+    monkeypatch.setattr(hw, "ROOT", str(tmp_path))
+    monkeypatch.setattr(status, "ipv4", lambda name: "10.0.0.2")
+    assert {n["name"] for n in status.networks()} == {"wlan0", "qmapmux0.0", "bnep0"}
