@@ -207,6 +207,19 @@
 	status = "okay";
 };
 
+/*
+ * sdm630.dtsi allows sleep states too early, three of the four even for waits
+ * shorter than entering and leaving them takes. Every short wait for the storage
+ * then costs a slow wake-up. The times follow those of the related msm8998.dtsi.
+ */
+&perf_cpu_sleep_0 {
+	min-residency-us = <1300>;
+};
+
+&perf_cpu_sleep_1 {
+	min-residency-us = <9400>;
+};
+
 &pm660_charger {
 	monitored-battery = <&battery>;
 
@@ -291,6 +304,15 @@
 	linux,code = <KEY_VOLUMEDOWN>;
 
 	status = "okay";
+};
+
+/* See perf_cpu_sleep_0 */
+&pwr_cpu_sleep_0 {
+	min-residency-us = <2300>;
+};
+
+&pwr_cpu_sleep_1 {
+	min-residency-us = <9200>;
 };
 
 &qusb2phy0 {
