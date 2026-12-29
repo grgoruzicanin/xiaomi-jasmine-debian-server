@@ -446,6 +446,23 @@ def test_values_survive_a_dark_display(panel, monkeypatch):
     assert panel.net.at == t["t"] and len(seen) == 4
 
 
+@pytest.mark.parametrize("first", [325, 0, None])
+def test_status_reuses_battery_temperature_only_within_one_sample(monkeypatch, first):
+    readings = iter([first, 330, 340])
+    read_int = hw.read_int
+
+    def read(path, default=None):
+        if path == hw.BAT + "temp":
+            return next(readings)
+        return read_int(path, default)
+
+    monkeypatch.setattr(hw, "read_int", read)
+    sample = status.collect(status.CpuMeter(), status.NetMeter())
+    assert sample["temps"]["battery"] == (33 if first is None else first / 10)
+    # Independent safety checks must always read the sensor again.
+    assert hw.temperatures()["battery"] == (34 if first is None else 33)
+
+
 def test_countdown_is_live(monkeypatch):
     """powerd writes its state every few seconds only."""
     monkeypatch.setattr(state, "get", lambda d, name: {"shutdown_in": 60, "shutdown_at": 142.5}

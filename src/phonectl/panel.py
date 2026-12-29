@@ -103,7 +103,9 @@ class Panel:
             lines = tui.shutting_down(w, h)
         elif self.standby:
             why = state.get(state.RUN, "standby.json").get("reason")
-            lines = tui.standby(why, hw.battery(), hw.temperatures(), self.cfg, w, h)
+            battery = hw.battery()
+            temps = hw.temperatures(battery_temp=battery["temp"])
+            lines = tui.standby(why, battery, temps, self.cfg, w, h)
         elif m:
             if m.get("until"):
                 m["remaining"] = max(0, m["until"] - time.time())

@@ -2,12 +2,11 @@
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
 
-from . import VERSION, config, device, hw, seed, slots, state, status, tui, update
+from . import VERSION, device
 
 
 def fail(msg):
@@ -15,6 +14,8 @@ def fail(msg):
 
 
 def cmd_status(a):
+    from . import status
+
     cpu, net = status.CpuMeter(), status.NetMeter()
     cpu.percent()
     net.measure(status.networks())
@@ -23,6 +24,9 @@ def cmd_status(a):
     if a.json:
         print(json.dumps(s, indent=2))
         return
+    import shutil
+    from . import config, state, tui
+
     # shutil also knows what to do when a terminal reports a width of 0
     width = min(60, shutil.get_terminal_size().columns if sys.stdout.isatty() else 60)
     lines = [x.rstrip() for x in tui.render(s, config.Config(), width)]
@@ -38,6 +42,8 @@ def cmd_status(a):
 
 
 def cmd_config(a):
+    from . import config
+
     cfg = config.Config()
     for k in config.SPEC:
         mark = "" if cfg[k] == config.SPEC[k][0] else f"   (default {config.show(config.SPEC[k][0])})"
@@ -48,6 +54,8 @@ def cmd_config(a):
 
 
 def cmd_set(a):
+    from . import config
+
     values = {}
     if len(a.pairs) == 2 and "=" not in a.pairs[0]:
         a.pairs = ["=".join(a.pairs)]
@@ -67,6 +75,8 @@ def reload():
 
 
 def cmd_slots(a):
+    from . import slots
+
     with slots.opened() as s:
         st = s.load()
         for slot in "ab":
@@ -85,6 +95,8 @@ def cmd_slots(a):
 
 
 def cmd_reinstall(a):
+    from . import seed, update
+
     s = None
     if a.settings:
         with open(a.settings, encoding="utf-8") as f:
@@ -99,6 +111,8 @@ def cmd_reinstall(a):
 
 
 def cmd_rollback(a):
+    from . import slots
+
     with slots.opened() as s:
         root, image = s.go_back()
     print(f"going back to {image} with system {root}\ntakes effect with: sudo reboot")
@@ -109,6 +123,8 @@ def cmd_maintenance(a):
 
 
 def cmd_run_on_battery(a):
+    from . import config, state, status
+
     if not status.counting_down():
         fail("no shutdown countdown is running")
     subprocess.run(status.RUN_ON_BATTERY, check=True)
@@ -133,7 +149,16 @@ def cmd_fastboot(a):
 
 
 def cmd_boot_image(a):
+    from . import update
+
     update.install_kernel(a.version)
+
+
+def slot_errors():
+    # Exception clauses are evaluated only on failure. Keep boot image and
+    # partition tooling off the normal startup path of read-only commands.
+    from . import slots
+    return slots.SlotError, slots.gpt.GptError
 
 
 def main():
@@ -166,10 +191,12 @@ def main():
         fail(f"'{a.cmd}' needs root: sudo phonectl {a.cmd} ...")
     try:
         return a.func(a)
-    except (slots.SlotError, slots.gpt.GptError, seed.SeedError, ValueError, OSError, KeyError) as e:
+    except (ValueError, OSError, KeyError) as e:
         fail(e)
     except subprocess.CalledProcessError as e:
         fail(f"{' '.join(map(str, e.cmd))} failed ({e.returncode})")
+    except slot_errors() as e:
+        fail(e)
 
 
 if __name__ == "__main__":

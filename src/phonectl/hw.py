@@ -123,7 +123,7 @@ def set_charge_voltage(mv):
 _zones = {}
 
 
-def temperatures():
+def temperatures(*, battery_temp=None):
     """Hottest CPU and PMIC sensor and the battery, in degrees Celsius."""
     if not _zones:
         for z in paths("/sys/class/thermal/thermal_zone*"):
@@ -139,7 +139,7 @@ def temperatures():
         vals = [read_int(z + "/temp") for z in _zones.get(part, [])]
         vals = [v / 1000 for v in vals if v is not None and -40000 < v < 200000]
         out[part] = max(vals) if vals else None
-    out["battery"] = _scaled(BAT + "temp", 10)
+    out["battery"] = _scaled(BAT + "temp", 10) if battery_temp is None else battery_temp
     return out
 
 

@@ -159,9 +159,11 @@ def collect(cpu, net):
         if n["name"].startswith("wl"):
             n["signal"] = wifi_signal(n["name"])
     boot = state.get(state.RUN, "boot.json")
+    battery = hw.battery()
     return {
         "time": time.time(), "host": socket.gethostname(), "uptime": uptime(),
-        "battery": hw.battery(), "temps": hw.temperatures(), "power": power, "cpu": cpu.percent(),
+        "battery": battery, "temps": hw.temperatures(battery_temp=battery["temp"]),
+        "power": power, "cpu": cpu.percent(),
         "load": (hw.read("/proc/loadavg", "0") or "0").split()[0], "memory": memory(), "disk": disk(),
         "drives": external_drives(), "networks": nets, "slot": boot.get("slot"), "trial": boot.get("trial", False),
         "usb_closing": bool(state.get(state.RUN, "usb-closing.json")),
