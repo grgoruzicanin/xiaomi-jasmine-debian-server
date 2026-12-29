@@ -1,4 +1,6 @@
 [Unit]
+# may still run when off mode is left with "isolate", which would stop it
+IgnoreOnIsolate=yes
 Description=Fixed Bluetooth address for hci%i
 Before=bluetooth.service
 

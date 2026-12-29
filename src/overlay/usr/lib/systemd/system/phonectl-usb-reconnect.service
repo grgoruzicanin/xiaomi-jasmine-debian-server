@@ -1,4 +1,6 @@
 [Unit]
+# may still run when off mode is left with "isolate", which would stop it
+IgnoreOnIsolate=yes
 Description=Check the USB data connection after Type-C attachment
 
 [Service]
