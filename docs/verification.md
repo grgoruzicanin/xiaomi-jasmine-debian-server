@@ -1,7 +1,9 @@
 # Verification
 
-Version 1.0.0, kernel 7.3.11-5, tested on 28 and 29 December 2026 on one Xiaomi Mi A2
+Version 1.0.0, kernel 7.3.11-6, tested on 28 and 29 December 2026 on one Xiaomi Mi A2
 ("jasmine", 4 GB RAM), with a USB charger.
+The tests ran on kernel 7.3.11-5. Revision 6 differs only in the CPU sleep timings in the
+device tree.
 
 "Phone" means observed on the real phone, with its log as evidence. "Test" means
 an automated test (`tests/`). Open tests are listed under "Not tested".

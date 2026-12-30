@@ -44,7 +44,7 @@ def main():
             # Check the literal heading before substitution: never rebrand a GPT repair.
             if name == "recovery" and not source.startswith(
                     f"<h1>Emergency recovery: {model} ({html.escape(device.PRODUCT)})</h1>"):
-                sys.exit("Review docs/src/recovery.html and recovery/ for this phone, then update the literal recovery heading.")
+                sys.exit("Review docs/src/recovery.html for this phone, then update the literal recovery heading.")
             bodies[name] = source.replace("{{settings}}", settings()).replace("{{version}}", VERSION)
             bodies[name] = bodies[name].replace("{{model}}", model).replace("{{product}}", html.escape(device.PRODUCT))
         ids[name] = set(re.findall(r'id="([^"]+)"', bodies[name]))

@@ -4,11 +4,11 @@ Keep `phonectl` for commands, services, packages, paths and release filenames.
 Change the hardware assumptions in the fork, not the user interface.
 
 1. **Recovery first.** Never use another phone's partition table or recovery
-   files. Remove `recovery/`, or replace it (including checksums and provenance)
-   if the target needs such a file. Rewrite `docs/src/recovery.html` from the
-   target's verified recovery procedure. Omit the GPT repair if you cannot
-   verify it. `tools/mkdocs.py` requires the reviewed guide's literal heading to
-   name the configured model and product.
+   files. Rewrite `docs/src/recovery.html` from the target's verified recovery
+   procedure. If it includes a partition table (GPT) repair, use the target's
+   own official file, with its download link and checksum. Omit the repair if
+   you cannot verify it. `tools/mkdocs.py` requires the reviewed guide's literal
+   heading to name the configured model and product.
 2. **Identity and storage.** Set `src/phonectl/device.py` from the bootloader,
    device tree and stock partition table. Compare `installer/core.py`'s USB
    writes and order with the new layout, including blanked partitions, AVB
